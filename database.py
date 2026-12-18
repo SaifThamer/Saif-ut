@@ -9,13 +9,14 @@ import os
 import shutil
 from datetime import datetime
 
-DB_NAME = "archive.db"
+import paths
+
+DB_NAME = paths.DB_NAME
 
 
 def get_db_path():
-    """يرجع مسار قاعدة البيانات بجانب البرنامج"""
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    return os.path.join(base_dir, DB_NAME)
+    """يرجع مسار قاعدة البيانات في مجلد بيانات المستخدم الدائم (انظر paths.py)"""
+    return paths.get_db_path()
 
 
 class Database:

@@ -4,7 +4,9 @@
 import json
 import os
 
-CONFIG_FILE = "config.json"
+import paths
+
+CONFIG_FILE = paths.CONFIG_NAME
 
 DEFAULT_CONFIG = {
     "api_key": "",
@@ -13,8 +15,8 @@ DEFAULT_CONFIG = {
 
 
 def get_config_path():
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    return os.path.join(base_dir, CONFIG_FILE)
+    """مسار الإعدادات في مجلد بيانات المستخدم الدائم (انظر paths.py)"""
+    return paths.get_config_path()
 
 
 def load_config():
