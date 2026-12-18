@@ -49,6 +49,12 @@ python main.py
 - **ترحيل تلقائي:** لو كان عندك `archive.db` أو `config.json` قديم بجانب البرنامج (أو بجانب ملف exe)، يُنسخ تلقائيًا إلى المجلد الجديد في أول تشغيل بشرط ألا يكون فيه ملف بنفس الاسم. الملف القديم لا يُحذف ولا يُعدَّل.
 - سبب التغيير: نسخة exe المبنية بـ PyInstaller (`--onefile`) كانت تحفظ القاعدة في مجلد مؤقت يُحذف عند إغلاق البرنامج، فتضيع البيانات بعد كل إغلاق.
 
+### محرك القراءة الذكية المحلي (قيد التطوير)
+مجلد `archive_ai/` يقرأ PDF والصور محلياً بالكامل (طبقة نص PDF أو OCR بـ Tesseract) دون أي اتصال خارجي، ولم يُربط بالواجهة بعد.
+- التقارير: `docs/PHASE1_AUDIT_AR.md` و `docs/PHASE2_OCR_REPORT_AR.md`
+- المتطلبات: `pip install -r requirements-ai.txt` + برنامج Tesseract 5 ونماذج `tessdata_best` (العربية والإنجليزية؛ انظر `models/MANIFEST.json`)
+- تجربة ملف: `python tools/read_document_cli.py FILE --tessdata-dir PATH`
+
 ### تشغيل الاختبارات
 ```
 pip install pytest

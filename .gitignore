@@ -6,3 +6,6 @@ build/
 dist/
 *.spec
 installer_output/
+samples_synthetic/
+*.traineddata
+*_infer/
