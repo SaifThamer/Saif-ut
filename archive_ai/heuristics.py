@@ -10,6 +10,7 @@
 """
 
 import re
+from difflib import SequenceMatcher
 
 from .arabic import clean_text
 from .dates import parse_date
@@ -25,8 +26,9 @@ _FROM = re.compile(_A + r"(?:من|From)\s*[:/：]\s*(.+)$", re.I)
 _SUBJ = re.compile(r"^(?:الموضوع|موضوع|م|Subject|Subj|Re)\s*[:/：]\s*(.+)$", re.I)
 _ATT_WORD = r"(?:المر\s?ا?فقات|المرفق|مرفقات|Attachments?|Enclosures?|Encl)"
 _ATT = re.compile(r"^" + _ATT_WORD + r"\.?\s*[:/：]\s*(.+)$", re.I)
-_ATT_ALONE = re.compile(r"^" + _ATT_WORD + r"\.?\s*[:/：]?\s*$", re.I)
-_BULLET = re.compile(r"^(?:[•·●▪◦○©®*\-–o]|[\d٠-٩]{1,2}\s*[-.)])\s*")
+# «المرافقات» وحدها، أو يتبعها ضجيج OCR بلا كلمة عربية حقيقية («المرافقات - ج 3»)
+_ATT_ALONE = re.compile(r"^" + _ATT_WORD + r"\.?\s*[:/：]?(?:[^\u0621-\u064A]*|.*?\s[\u0621-\u064A]\s.*)$", re.I)
+_BULLET = re.compile(r"^(?:[•·●▪◦○©®*\-–]|[oO0ه](?=\s)|LJ|[\d٠-٩]{1,2}\s*[-.)])\s*")
 _CC = re.compile(r"^(?:نسخة\s+منه|نسخه\s+منه|صورة\s+منه|CC|C\.C\.)", re.I)
 _DEPT = re.compile(r"^(?:القسم|الشعبة|الجهة)\s+(?:المعني(?:ة)?|المختص(?:ة)?)\s*[:/：]\s*(.+)$")
 
@@ -110,15 +112,32 @@ def _arabic_doc(lines):
     return ar > 2 * la
 
 
-_JUNK_TOKEN = re.compile(r"^(?:[A-Za-z!?.]{1,4}|[^\w\u0600-\u06FF\d٠-٩()/+\-]+|"
+_JUNK_TOKEN = re.compile(r"^(?:[A-Za-z!?.()]{1,5}|[^\w\u0600-\u06FF\d٠-٩()/+\-]+|"
                          r".*[¥“”‘’™§¶£€$%&@#].*)$")
+
+
+def _trim_junk(v):
+    """حذف ذيل ضجيج OCR: رموز وحروف مفردة وأرقام منفردة في آخر القيمة."""
+    toks = (v or "").split()
+    while toks and (len(toks[-1]) <= 1 or re.fullmatch(r"[\d٠-٩=~—\-|.:]+", toks[-1])):
+        toks.pop()
+    return " ".join(toks).strip(" .:-")
+
+
+_ORG_WORD = re.compile(
+    r"(?<![\w])(?:ال)?(?:وزار[ةه]|هيئ[ةه]|هيأ[ةه]|دائر[ةه]|مديري[ةه]|مديريات|قسم|شعب[ةه]|شرك[ةه]|جامع[ةه]|"
+    r"كلي[ةه]|مكتب|مجلس|محكم[ةه]|مصرف|مستشفى|رئاس[ةه]|ديوان|لجن[ةه]|مركز|معهد|إدار[ةه]|ادار[ةه]|"
+    r"أمان[ةه]|امان[ةه]|محافظ[ةه]|بلدي[ةه]|نقاب[ةه]|اتحاد|مؤسس[ةه]|جهاز|وحد[ةه]|فرع|عماد[ةه]|مدرس[ةه]|"
+    r"سفار[ةه]|قنصلي[ةه]|منظم[ةه]|صندوق|بنك|مختبر|مصلح[ةه]|ادار[ةه]|الدائر[ةه]|القسم|الشعب[ةه])"
+    r"(?![\w])")
 
 
 def _drop_latin_junk(line):
     """في سطر عربي: حذف بقايا OCR اللاتينية القصيرة («ABS»، «hl»، «Y-Y1/0/¥-») — لا تُضاف كلمات."""
     toks = line.split()
     ar = sum(1 for t in toks if re.search(r"[\u0621-\u064A]", t))
-    if not toks or ar / len(toks) < 0.6:
+    lettered = sum(1 for t in toks if re.search(r"[A-Za-z\u0621-\u064A]", t))
+    if not toks or not lettered or ar / lettered < 0.6:
         return line
     return " ".join(t for t in toks if not _JUNK_TOKEN.match(t)).strip()
 
@@ -179,7 +198,7 @@ def find_attachments(lines):
             items = []
             for nxt in lines[i + 1:i + 6]:
                 bullet = _BULLET.match(nxt)
-                item = _BULLET.sub("", nxt).strip(" .:")
+                item = _trim_junk(_drop_latin_junk(_BULLET.sub("", nxt)))
                 if not item or _noisy(item) or (items and not bullet) or len(item) > 80:
                     break
                 items.append(item)
@@ -218,7 +237,7 @@ def find_related(lines):
     return res
 
 
-def find_sender(lines, kind=None):
+def find_sender(lines, kind=None, recipient=None):
     for ln in lines[:15]:
         m = _FROM.match(ln)
         if m:
@@ -266,11 +285,24 @@ def find_sender(lines, kind=None):
             if not ln:
                 continue
         # «جمهورية العراق» (وأخطاء OCR فيها مثل «جمهوزية») تُحذف ويبقى ما بجانبها في السطر
-        ln = re.sub(r"(?:^|\s)(?:ال)?(?:جمه\S{0,3}ية|المملكة)\s+\S+(?:\s+\S+ية)?", " ", ln).strip()
+        ln = re.sub(r"(?:^|\s)\S{0,4}(?:مهورية|المملكة)\s+\S+(?:\s+\S+ية)?", " ", ln).strip()
+        ln = _trim_junk(ln)
         if not ln or _NOT_SENDER.match(ln):
             continue
         if (re.search(r"\d{3,}|[٠-٩]{3,}", ln) or len(ln) > 60 or _noisy(ln)
                 or len(ln.split()) < 2):
+            continue
+        # في الكتاب العربي: جزء الترويسة يجب أن يحوي كلمة جهة (وزارة، هيئة، دائرة، قسم…)؛
+        # هذا يستبعد بقايا OCR («رية العراق»، «قم التخطيط») ولا يخترع شيئاً
+        if arabic and not _ORG_WORD.search(ln):
+            continue
+        key = re.sub(r"\s+", "", ln)
+        # سطر الجهة المستلمة مقطوعاً (من القراءة الإضافية للترويسة) ليس جزءاً من المرسل
+        if recipient and len(key) >= 8 and key in re.sub(r"\s+", "", recipient):
+            continue
+        # التكرار: القراءة الإضافية للترويسة قد تعيد السطر نفسه بأخطاء OCR مختلفة
+        if any(SequenceMatcher(None, key, re.sub(r"\s+", "", p)).ratio() > 0.75
+               or key in re.sub(r"\s+", "", p) or re.sub(r"\s+", "", p) in key for p in parts):
             continue
         parts.append(ln)
         if len(parts) == 3:
@@ -375,33 +407,44 @@ def find_number(text, lines):
             if _TO.search(nxt) or _SUBJ.match(nxt) or _NUM_LABEL_LINE.match(nxt):
                 break                 # «NO:» الإنجليزية يليها «العدد:» العربية: نترك الحكم لها
             rest = _ANY_LABEL_PREFIX.sub("", nxt).strip()
-            if (re.fullmatch(r"[\w/\-\s]{0,12}[\d٠-٩][\d٠-٩\w/\-]{0,15}", rest)
-                    and not parse_date(rest)[0]):
-                return (prefix + " " + rest).strip()
+            m2 = re.match(r"([\d٠-٩][\d٠-٩/\-]{1,15})(?:\s|$)", rest)
+            if m2 and not parse_date(m2.group(1))[0]:
+                prefix = re.sub(r"[\s=~|—]+$", "", prefix)
+                return (prefix + " " + m2.group(1)).strip()
     return None
 
 
 def find_date(text, lines, number=None):
     raw = []
+    num_digits = re.findall(r"[\d٠-٩]{3,}", number or "")
     for val, _ in find_date_candidates(text):
-        if number and val in number:
-            continue                  # قيمة تحت «التاريخ:» هي في الحقيقة تتمة رقم الكتاب
         if parse_date(val)[0]:
             return val
+        if any(d in val for d in num_digits):
+            continue                  # قيمة تحت «التاريخ:» هي في الحقيقة تتمة رقم الكتاب
         raw.append(val)
     # تاريخ منفرد في سطر: الترويسة أولاً ثم أسفل الكتاب (توقيع الطلبات)
-    for ln in lines[:15] + lines[-8:]:
+    for ln in lines[:30] + lines[-8:]:
         if _date_only(ln):
             return ln
     return raw[0] if raw else None   # قيمة غير صالحة تُعرض مُعلَّمة للمراجعة
 
 
+def _first_page(text):
+    parts = re.split(r"(?m)^=+\s*(?:صفحة|Page)\s*\d+\s*=+\s*$", text or "")
+    parts = [p for p in parts if p.strip()]
+    return parts[0] if parts else (text or "")
+
+
 def extract_heuristic(text) -> LLMExtraction:
-    lines = _lines(text)
-    number = find_number(text, lines)
-    date = find_date(text, lines, number)
-    recipient = find_recipient(lines)
-    subject = find_subject(lines)
+    all_lines = _lines(text)
+    # حقول الترويسة من الصفحة الأولى فقط: الصفحات التالية غالباً كتب مرفقة لها أرقامها وجهاتها
+    page1 = _first_page(text)
+    lines = _lines(page1) or all_lines
+    number = find_number(page1, lines)
+    date = find_date(page1, lines, number)
+    recipient = find_recipient(lines) or find_recipient(all_lines)
+    subject = find_subject(lines) or find_subject(all_lines)
     if _arabic_doc(lines):
         recipient = _drop_latin_junk(recipient) if recipient else recipient
         subject = _drop_latin_junk(subject) if subject else subject
@@ -410,7 +453,7 @@ def extract_heuristic(text) -> LLMExtraction:
         subject = lines[0]
     return LLMExtraction(
         document_number=number, document_date=date,
-        sender=find_sender(lines, kind), recipient=recipient, subject=subject,
+        sender=find_sender(lines, kind, recipient), recipient=recipient, subject=subject,
         summary=summarize(lines), document_kind=kind, priority=detect_priority_text(lines),
         department=find_department(lines), attachments=find_attachments(lines),
         related_documents=find_related(lines))

@@ -17,6 +17,10 @@ class PreprocessOptions:
     deskew: bool = True
     max_skew_deg: float = 15.0
     binarize: bool = False           # Tesseract يجري Otsu داخلياً؛ متاح للتجربة
+    # تسوية الإضاءة: قسمة الصورة على خلفيتها المقدّرة. تزيل الظل الرمادي المتدرج للنسخ المصورة
+    # (الذي كان يجعل Tesseract يتجاهل ترويسة الكتاب بالكامل) والعلامات المائية الفاتحة.
+    normalize_background: bool = True
+    bg_kernel: int = 41              # عند ~3300 بكسل للضلع الطويل؛ يُقاس نسبياً
 
 
 def to_gray(rgb, color_dropout=True):
@@ -68,6 +72,13 @@ def rotate(gray, angle):
                           borderMode=cv2.BORDER_CONSTANT, borderValue=255)
 
 
+def normalize_background(gray, kernel=41):
+    k = max(15, int(kernel * max(gray.shape) / 3300) | 1)
+    bg = cv2.morphologyEx(gray, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+    bg = cv2.GaussianBlur(bg, (0, 0), 5)
+    return cv2.divide(gray, bg, scale=255)
+
+
 def preprocess(rgb, opts=None):
     """يرجع (الصورة الرمادية المحسّنة، زاوية الميلان المصححة بالدرجات)."""
     opts = opts or PreprocessOptions()
@@ -83,6 +94,8 @@ def preprocess(rgb, opts=None):
         gray = cv2.medianBlur(gray, 3)
     if opts.clahe:
         gray = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(gray)
+    if opts.normalize_background:
+        gray = normalize_background(gray, opts.bg_kernel)
 
     angle = 0.0
     if opts.deskew:

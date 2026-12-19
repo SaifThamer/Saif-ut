@@ -8,7 +8,9 @@
 - يدعم الإلغاء (cancel_event) ومؤشر التقدم (progress).
 """
 
+import copy
 import os
+import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -18,7 +20,7 @@ import numpy as np
 import pymupdf
 from PIL import Image, ImageOps
 
-from .arabic import detect_language
+from .arabic import detect_language, normalize_for_search
 from .models import DocumentText, PageText, TextLine
 from .ocr import OCREngine, TesseractEngine
 from .pdf_text import assess_text_layer, extract_page_lines, image_coverage
@@ -37,6 +39,7 @@ class ReaderError(Exception):
 class ReaderOptions:
     mode: str = "auto"               # auto | force_ocr | text_only
     render_dpi: int = 300
+    header_pass: bool = True         # قراءة إضافية لترويسة الصفحة الأولى (انظر _header_pass)
     max_render_pixels: int = 40_000_000
     preprocess: PreprocessOptions = field(default_factory=PreprocessOptions)
 
@@ -93,12 +96,55 @@ def count_pages(path):
         return getattr(img, "n_frames", 1)
 
 
+_BODY_START = re.compile(r"^\s*(?:إلى|الى|إلي|To)\s*[:/]|^\s*(?:م|الموضوع|Subject)\s*[:/]", re.I)
+HEADER_FRACTION = 0.22
+
+
+def _header_pass(gray, engine, main_text):
+    """
+    قراءة إضافية لأعلى الصفحة الأولى كعمودين منفصلين (يمين/يسار) بوضع «كتلة نص واحدة».
+    سببها: ترويسة الكتب الرسمية متعددة الأعمدة (عربي | شعار | إنجليزي) وغالباً على ظل رمادي في
+    النسخ المصورة، فيتجاهلها تحليل تخطيط الصفحة الكامل. تُضاف فقط الأسطر التي لم يقرأها
+    المرور الرئيسي، وتتوقف عند «إلى/» أو الموضوع.
+    """
+    if not hasattr(engine, "psm"):
+        return []
+    eng = copy.copy(engine)
+    eng.psm = 6
+    h, w = gray.shape
+    top = int(h * HEADER_FRACTION)
+    seen = normalize_for_search(main_text).replace(" ", "")
+    out = []
+    for x0, x1 in ((int(w * 0.45), w), (0, int(w * 0.55))):
+        try:
+            res = eng.recognize(gray[:top, x0:x1])
+        except Exception:
+            continue
+        for ln in res.lines:
+            if _BODY_START.match(ln.text):
+                break
+            key = normalize_for_search(ln.text).replace(" ", "")
+            if len(key) < 4 or key in seen:
+                continue
+            seen += key
+            bx = ln.bbox
+            out.append(TextLine(text=ln.text, confidence=ln.conf,
+                                bbox=(bx[0] + x0, bx[1], bx[2] + x0, bx[3]) if bx else None))
+    return out
+
+
 def _ocr_page(rgb, page_no, engine, opts):
     gray, angle = preprocess(rgb, opts.preprocess)
     result = engine.recognize(gray)
+    lines = [TextLine(text=l.text, confidence=l.conf, bbox=l.bbox) for l in result.lines]
+    text = result.text
+    if page_no == 1 and opts.header_pass:
+        extra = _header_pass(gray, engine, text)
+        if extra:
+            lines = extra + lines
+            text = "\n".join(l.text for l in extra) + "\n" + text
     return PageText(
-        page_no=page_no, method="ocr", text=result.text,
-        lines=[TextLine(text=l.text, confidence=l.conf, bbox=l.bbox) for l in result.lines],
+        page_no=page_no, method="ocr", text=text, lines=lines,
         ocr_confidence=result.mean_conf, deskew_angle=angle, ocr_engine=engine.name,
         frame_size=(float(gray.shape[1]), float(gray.shape[0])))
 

@@ -15,6 +15,7 @@
 """
 
 import os
+import re
 import threading
 
 from PyQt5.QtCore import QDate, QRectF, Qt, QThread, pyqtSignal
@@ -45,6 +46,18 @@ STATUS_STYLE = {
 
 
 # ======================================================================
+def _sender_type(sender, types):
+    """نوع الجهة من أول كلمة جهة في اسم المرسل: «الهيأة العامة…» ← «هيئة» (توحيد ال/أ/ئ/ة)."""
+    def norm(w):
+        w = re.sub(r"^ال", "", w)
+        return w.replace("أ", "ئ").replace("ه", "ة") if w.endswith("ه") else w.replace("أ", "ئ")
+    for word in (sender or "").split()[:6]:
+        for t in types:
+            if norm(word) == norm(t):
+                return t
+    return None
+
+
 class AnalyzeWorker(QThread):
     progress = pyqtSignal(str, int, int, str)
     finished_ok = pyqtSignal(object)
@@ -543,9 +556,10 @@ class SmartReaderPage(QWidget):
         kind = rv.document_type
         self.e_kind.setCurrentIndex(max(0, self.e_kind.findData(kind)))
         self.e_priority.setCurrentIndex(max(0, self.e_priority.findData(f["priority"].value)))
-        first = (txt("sender").split() or [""])[0]
-        if first in self.sender_types:
-            self.e_sender_type.setCurrentText(first)
+        self.e_sender_type.setCurrentIndex(0)
+        st = _sender_type(txt("sender"), self.sender_types)
+        if st:
+            self.e_sender_type.setCurrentText(st)
 
         for key, row in self.rows.items():
             row.set_review(f.get(key))

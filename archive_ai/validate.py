@@ -286,16 +286,18 @@ def review_extraction(ext: LLMExtraction, doc: DocumentText, own_org_names=(),
         if note and iso:
             d.notes.append(note)
 
-    # مقارنة بالمستخرج القاعدي المستقل
+    # مقارنة بالمستخرج القاعدي المستقل — ترويسة الصفحة الأولى فقط (الصفحات التالية غالباً كتب
+    # مرفقة لها أرقامها وتواريخها الخاصة)
     n = fields["document_number"]
-    num_cands = [c for c, _ in find_number_candidates(full_text)]
+    head_text = doc.pages[0].text if doc.pages else full_text
+    num_cands = [c for c, _ in find_number_candidates(head_text)]
     if n.value and num_cands and _squash(n.value) not in {_squash(c) for c in num_cands}:
         n.flags.append("rule_mismatch")
         n.suggestion = num_cands[0]
     elif not n.value and num_cands:
         n.flags.append("rule_suggestion")
         n.suggestion = num_cands[0]
-    date_cands = [c for c, _ in find_date_candidates(full_text)]
+    date_cands = [c for c, _ in find_date_candidates(head_text)]
     if d.value and date_cands:
         cand_iso = {parse_date(c)[0] for c in date_cands} - {None}
         if d.normalized and cand_iso and d.normalized not in cand_iso:
