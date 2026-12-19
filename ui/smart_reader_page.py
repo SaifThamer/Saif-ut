@@ -462,9 +462,19 @@ class SmartReaderPage(QWidget):
 
     def refresh_engine_status(self):
         s = self.settings()
-        cmd, tessdata = pipeline.find_tesseract(s)
-        ocr_ok = bool(cmd) and os.path.exists(cmd)
-        parts = [("OCR", ocr_ok), ("الاستخراج السريع", True)]
+        win_ok = False
+        if s.ocr_engine in ("windows", "auto") and os.name == "nt":
+            try:
+                from archive_ai.win_ocr import WindowsOcrEngine
+                win_ok = WindowsOcrEngine().is_available()
+            except Exception:
+                win_ok = False
+        if win_ok:
+            parts = [("قارئ ويندوز", True)]
+        else:
+            cmd, tessdata = pipeline.find_tesseract(s)
+            parts = [("Tesseract", bool(cmd) and os.path.exists(cmd))]
+        parts.append(("الاستخراج السريع", True))
         if s.use_llm:
             from archive_ai.llm import OllamaClient
             try:

@@ -28,10 +28,19 @@ AI_MODELS = [
     ("claude-opus-5", "أعلى دقة (Opus)"),
 ]
 OCR_ENGINES = [
-    ("tesseract", "Tesseract (المرفق مع البرنامج)"),
+    ("auto", "تلقائي (موصى به): قارئ ويندوز إن توفر، وإلا Tesseract"),
     ("windows", "قارئ ويندوز المدمج"),
-    ("auto", "تلقائي: قارئ ويندوز إن توفر، وإلا Tesseract"),
+    ("tesseract", "Tesseract (المرفق مع البرنامج)"),
 ]
+
+
+def enable_windows_arabic_ocr():
+    """يطلب من ويندوز (بصلاحية المسؤول) تفعيل ميزة القراءة الضوئية العربية. يرجع True إن بدأ."""
+    import ctypes
+    from archive_ai.win_ocr import ARABIC_CAPABILITY
+    cmd = (f"-NoProfile -Command \"Add-WindowsCapability -Online -Name '{ARABIC_CAPABILITY}'; "
+           "Read-Host 'Done. Press Enter to close'\"")
+    return ctypes.windll.shell32.ShellExecuteW(None, "runas", "powershell.exe", cmd, None, 1) > 32
 DOC_FILTER = "مستندات (*.pdf *.jpg *.jpeg *.png *.tif *.tiff)"
 
 
@@ -261,7 +270,16 @@ class SettingsPage(QWidget):
         ol.addWidget(self.compare_btn, 1, 2)
         self.win_status = label("", "Muted", wrap=True)
         self.win_status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        ol.addWidget(self.win_status, 2, 0, 1, 3)
+        ol.addWidget(self.win_status, 2, 0, 1, 2)
+        win_btns = QHBoxLayout()
+        self.enable_win_btn = QPushButton("تفعيل قارئ ويندوز للعربية…")
+        self.enable_win_btn.clicked.connect(self.enable_windows_ocr)
+        self.recheck_btn = QPushButton("تحديث الحالة")
+        self.recheck_btn.setObjectName("LinkBtn")
+        self.recheck_btn.clicked.connect(self.refresh_win_status)
+        win_btns.addWidget(self.enable_win_btn)
+        win_btns.addWidget(self.recheck_btn)
+        ol.addLayout(win_btns, 2, 2)
         ol.addWidget(label("ملفات PDF التي تحتوي طبقة نص تُقرأ مباشرة دون OCR. قارئ ويندوز مدمج في "
                            "النظام ومجاني، ويحتاج تفعيل حزمة العربية مرة واحدة.", "Muted", wrap=True),
                      3, 0, 1, 3)
@@ -339,6 +357,26 @@ class SettingsPage(QWidget):
         ok, msg = windows_ocr_status()
         self.win_status.setText(("● " if ok else "○ ") + "قارئ ويندوز: " + msg)
         self.win_status.setStyleSheet(f"color:{theme.color('ok' if ok else 'muted')};")
+        self.enable_win_btn.setVisible(os.name == "nt" and not ok)
+        self.recheck_btn.setVisible(os.name == "nt" and not ok)
+
+    def enable_windows_ocr(self):
+        ok = QMessageBox.question(
+            self, "تفعيل قارئ ويندوز للعربية",
+            "سيطلب ويندوز صلاحية المسؤول، ثم يُنزّل حزمة القراءة الضوئية العربية من تحديثات ويندوز "
+            "(Microsoft) مرة واحدة — قد يستغرق ذلك عدة دقائق.\n"
+            "لا يُرسل أي كتاب أو نص من البرنامج؛ بعد التفعيل تعمل القراءة دون إنترنت.\n"
+            "عند انتهاء النافذة السوداء اضغط «تحديث الحالة». متابعة؟")
+        if ok != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            started = enable_windows_arabic_ocr()
+        except Exception as e:
+            started, err = False, str(e)
+        else:
+            err = "رُفض طلب الصلاحية أو تعذر تشغيل PowerShell."
+        if not started:
+            QMessageBox.warning(self, "لم يبدأ التفعيل", err + "\n\n" + windows_ocr_status()[1])
 
     def showEvent(self, e):
         super().showEvent(e)

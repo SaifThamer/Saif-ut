@@ -166,7 +166,7 @@ def test_drop_zone_accepts_only_documents(app_env, tmp_path):
     txt.write_text("x")
     m = QMimeData()
     m.setUrls([QUrl.fromLocalFile(str(txt)), QUrl.fromLocalFile(pdf)])
-    assert dropped_file(m) == pdf
+    assert dropped_file(m) == os.path.normpath(pdf)
     m2 = QMimeData()
     m2.setUrls([QUrl.fromLocalFile(str(txt))])
     assert dropped_file(m2) is None

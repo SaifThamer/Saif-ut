@@ -81,7 +81,7 @@ def dropped_file(mime):
     for url in mime.urls():
         p = url.toLocalFile()
         if p and os.path.isfile(p) and p.lower().endswith(SUPPORTED_EXT):
-            return p
+            return os.path.normpath(p)          # فواصل المسار الأصلية للنظام (\ في ويندوز)
     return None
 
 

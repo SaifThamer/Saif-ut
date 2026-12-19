@@ -21,8 +21,9 @@ DEFAULT_CONFIG = {
     "ollama_url": "http://127.0.0.1:11434",
     "tesseract_cmd": "",
     "tessdata_dir": "",
-    # محرك القراءة الضوئية: tesseract | windows (قارئ ويندوز المدمج) | auto
-    "ocr_engine": "tesseract",
+    # محرك القراءة الضوئية: auto (قارئ ويندوز إن كان مفعّلاً للعربية، وإلا Tesseract) | tesseract | windows
+    # auto هو الافتراضي لأن قارئ ويندوز تفوّق في القياس (docs/FAST_EXTRACTION_AR.md)
+    "ocr_engine": "auto",
     "theme": "light",             # مظهر الواجهة: light | dark
 }
 
