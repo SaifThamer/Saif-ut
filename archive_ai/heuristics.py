@@ -411,6 +411,59 @@ def find_number(text, lines):
             if m2 and not parse_date(m2.group(1))[0]:
                 prefix = re.sub(r"[\s=~|—]+$", "", prefix)
                 return (prefix + " " + m2.group(1)).strip()
+    return _number_above_date(lines)
+
+
+_DATE_TOKEN = re.compile(r"[\d٠-٩]{1,4}\s*[/\-.]\s*[\d٠-٩]{1,2}\s*[/\-.]\s*[\d٠-٩]{1,4}")
+_NUM_TOKEN = re.compile(r"[\w\u0600-\u06FF٠-٩./\-]*[\d٠-٩][\w\u0600-\u06FF٠-٩./\-]*")
+_PHONE_LINE = re.compile(r"(هاتف|موبايل|جوال|تلفون|Tel|Phone|Mobile|Fax|فاكس|ص\.?\s*ب)", re.I)
+
+
+def _header_end(lines):
+    """نهاية الترويسة: أول سطر «إلى/» أو «الموضوع/ م/» (أو 12 سطراً إن لم يوجد)."""
+    for i, ln in enumerate(lines[:30]):
+        if _TO.search(ln) or _SUBJ.match(ln) or _TO_SIR.match(ln):
+            return i
+    return min(len(lines), 12)
+
+
+def _has_date(line):
+    if _date_only(line):
+        return True
+    return any(parse_date(m.group(0))[0] for m in _DATE_TOKEN.finditer(line))
+
+
+def _number_above_date(lines):
+    """
+    في الكتب الرسمية يأتي رقم الكتاب غالباً فوق التاريخ مباشرة. عند غياب تسمية «العدد» (أو تشوهها
+    في القراءة الضوئية) نأخذ رمزاً رقمياً من السطر الذي فوق التاريخ — داخل الترويسة فقط، ومن غير
+    التواريخ وأرقام الهواتف. القيمة كما ظهرت حرفياً في المستند.
+    """
+    end = _header_end(lines)
+    for i in range(1, end):
+        if len(lines[i]) > 45 or not _has_date(lines[i]):
+            continue                  # تاريخ الترويسة في سطر قصير، لا في المتن
+        for j in (i - 1, i - 2):
+            if j < 0:
+                break
+            ln = lines[j]
+            if len(ln) > 45 or _PHONE_LINE.search(ln) or _has_date(ln) or _DATE_TOKEN.search(ln):
+                continue              # شكل تاريخ (ولو مشوهاً) ليس رقم كتاب
+            rest = _ANY_LABEL_PREFIX.sub("", _NUM_LABEL_LINE.sub(r"\1", ln)).strip()
+            rest = re.sub(r"^[^\d٠-٩:：]{2,12}\s*[:：]\s*", "", rest)   # تسمية مشوهة «العدذ :»
+            # القيمة كلها رموز مختصرة وأرقام (مثل «س ع/ص م 40417») ← تؤخذ كاملة كما وردت
+            if re.search(r"[\d٠-٩]{2,}", rest) and not re.search(r"[A-Za-z\u0621-\u064A]{4,}", rest) \
+                    and not re.search(r"[\d٠-٩]{9,}", rest) \
+                    and not re.fullmatch(r"(?:19|20|١٩|٢٠)[\d٠-٩]{2}", rest):
+                return rest.strip(" ./-")
+            for m in _NUM_TOKEN.finditer(rest):
+                tok = m.group(0).strip("./-")
+                digits = re.findall(r"[\d٠-٩]", tok)
+                if len(digits) < 2 or re.search(r"[\d٠-٩]{9,}", tok) \
+                        or re.fullmatch(r"(?:19|20|١٩|٢٠)[\d٠-٩]{2}", tok):
+                    continue          # هاتف أو سنة منفردة ليست رقم كتاب
+                return tok
+        return None                   # نفحص التاريخ الأول في الترويسة فقط
     return None
 
 

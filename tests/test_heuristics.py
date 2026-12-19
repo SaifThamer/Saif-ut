@@ -125,3 +125,39 @@ def test_real_layout_trilingual_header():
     assert e.summary.startswith("ربطا كتاب الوزارة")
     for junk in (" ok ", "3k", "¥", "Y-Y1"):
         assert junk not in e.summary
+
+
+# ---------------------------------------------------------------- رقم الكتاب فوق التاريخ
+@pytest.mark.parametrize("header,expected", [
+    # تسمية «العدد» ضاعت في القراءة الضوئية: الرقم في السطر الذي فوق التاريخ
+    ("وزارة التخطيط النموذجية\n45/ت/2026\n15/3/2026\n", "45/ت/2026"),
+    # تسمية مشوهة («العدذ») والتاريخ تحتها
+    ("مديرية الاختبار العامة\nالعدذ : ق/512\nالتاريخ : 2026/1/5\n", "ق/512"),
+    # سطر فارغ من القيمة بين الرقم والتاريخ (سطران فوقه)
+    ("هيئة المشاريع النموذجية\nس ع/ص م 40417\nقسم التخطيط\n2026/4/21\n", "س ع/ص م 40417"),
+])
+def test_number_above_date(header, expected):
+    e = extract_heuristic("=== صفحة 1 ===\n" + header + "إلى/ قسم الحسابات\nم/ صيانة\nتحية طيبة.")
+    assert e.document_number == expected
+
+
+@pytest.mark.parametrize("header", [
+    "مديرية الاختبار العامة\nهاتف 07701234567\n2026/5/1\n",          # رقم هاتف
+    "تقرير اللجنة النموذجية\nالسنة المالية 2025\n2026/5/1\n",          # سنة منفردة
+    "مديرية الاختبار العامة\nقسم التخطيط\n2026/5/1\n",                # لا رقم أصلاً
+])
+def test_number_above_date_does_not_invent(header):
+    e = extract_heuristic("=== صفحة 1 ===\n" + header + "إلى/ قسم الحسابات\nم/ صيانة\nتحية طيبة.")
+    assert e.document_number is None
+
+
+def test_number_not_taken_from_body_after_header():
+    text = ("=== صفحة 1 ===\nمديرية الاختبار العامة\nإلى/ قسم الحسابات\nم/ صيانة\n"
+            "الكتاب 77/ب\n2026/5/1\nتحية طيبة.")
+    assert extract_heuristic(text).document_number is None
+
+
+def test_garbled_second_date_is_not_a_number():
+    text = ("=== صفحة 1 ===\nمديرية الاختبار العامة\n٠/1/7077\n2026/7/7\n"
+            "إلى/ قسم الحسابات\nم/ صيانة\nتحية طيبة.")
+    assert extract_heuristic(text).document_number is None
