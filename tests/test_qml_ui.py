@@ -283,6 +283,7 @@ def test_view_print_download_share_saved_letter(qa, monkeypatch):
     assert qa.archive.copyLetterFile(lid)
     urls = QtWidgets.QApplication.clipboard().mimeData().urls()
     assert [os.path.normpath(u.toLocalFile()) for u in urls] == [os.path.normpath(path)]
+    QtWidgets.QApplication.clipboard().clear()      # تفادي إفراغ الحافظة عند خروج المفسّر (ويندوز)
 
 
 def test_manual_letter_uses_details_card(qa, monkeypatch):
@@ -302,3 +303,4 @@ def test_manual_letter_uses_details_card(qa, monkeypatch):
     assert qa.archive.copyLetterFile(lid)
     shared = QtWidgets.QApplication.clipboard().mimeData().urls()[0].toLocalFile()
     assert shared.endswith(".pdf") and os.path.exists(shared)
+    QtWidgets.QApplication.clipboard().clear()
