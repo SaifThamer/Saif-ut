@@ -50,15 +50,48 @@ def _base_dir():
     return getattr(sys, "_MEIPASS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
+FONT_FILES = ("NotoSansArabic-Regular.ttf", "NotoSansArabic-Bold.ttf")
+font_report = {}          # تشخيص التحميل (يظهر في الفحص الذاتي)
+
+
+def font_dirs():
+    """أماكن البحث عن الخط المرفق: بجانب الحزمة، ومجلد PyInstaller الداخلي، وبجانب ملف exe."""
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts")
+    dirs = [here, os.path.join(_base_dir(), "ui", "fonts")]
+    if getattr(sys, "frozen", False):
+        exe_dir = os.path.dirname(sys.executable)
+        dirs += [os.path.join(exe_dir, "_internal", "ui", "fonts"), os.path.join(exe_dir, "ui", "fonts")]
+    seen, out = set(), []
+    for d in dirs:
+        if d not in seen:
+            seen.add(d)
+            out.append(d)
+    return out
+
+
 def load_fonts():
     """يسجّل الخط العربي المرفق؛ يعيد اسم العائلة المتاحة (أو خط النظام إن تعذر)."""
-    d = os.path.join(_base_dir(), "ui", "fonts")
-    ok = False
-    for name in ("NotoSansArabic-Regular.ttf", "NotoSansArabic-Bold.ttf"):
-        p = os.path.join(d, name)
-        if os.path.exists(p) and QFontDatabase.addApplicationFont(p) >= 0:
-            ok = True
-    return FONT_FAMILY if ok else ("Segoe UI" if sys.platform == "win32" else "Sans Serif")
+    loaded = False
+    font_report.clear()
+    for name in FONT_FILES:
+        for d in font_dirs():
+            p = os.path.join(d, name)
+            if not os.path.exists(p):
+                continue
+            fid = QFontDatabase.addApplicationFont(p)
+            if fid < 0:                       # بعض منصات Qt لا تقبل المسار: نحمّل من الذاكرة
+                with open(p, "rb") as f:
+                    fid = QFontDatabase.addApplicationFontFromData(QByteArray(f.read()))
+            fams = QFontDatabase.applicationFontFamilies(fid) if fid >= 0 else []
+            font_report[name] = {"path": p, "id": fid, "families": list(fams)}
+            if FONT_FAMILY in fams:
+                loaded = True
+                break
+        else:
+            font_report.setdefault(name, {"searched": font_dirs()})
+    if loaded:
+        return FONT_FAMILY
+    return "Segoe UI" if sys.platform == "win32" else "Sans Serif"
 
 
 def build_qss(p):

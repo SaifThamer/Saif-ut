@@ -139,7 +139,8 @@ def run(out_path):
         font = app.font().family()
         w.close()
         if font != theme.FONT_FAMILY:
-            raise RuntimeError(f"الخط العربي المرفق لم يُحمّل (الخط الحالي: {font})")
+            raise RuntimeError(f"الخط العربي المرفق لم يُحمّل (الخط الحالي: {font}؛ "
+                               f"المنصة: {app.platformName()}؛ التشخيص: {theme.font_report})")
         return {"pyside6": pyside_version, "pages": pages, "font": font}
     _check(report, "ui", ui)
 

@@ -146,6 +146,12 @@ def test_manual_add_edit_and_date_filter(app_env, monkeypatch):
     assert ap.table.rowCount() == 0
 
 
+def test_bundled_arabic_font_loads(app_env):
+    app, w, _ = app_env
+    from ui import theme
+    assert app.font().family() == theme.FONT_FAMILY, theme.font_report
+
+
 def test_theme_toggle_persists(app_env):
     app, w, _ = app_env
     import config
