@@ -1,0 +1,223 @@
+# -*- coding: utf-8 -*-
+"""اختبارات الواجهة الجديدة (Qt Quick / QML) دون شاشة وببيانات وهمية فقط."""
+import os
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("QT_QUICK_BACKEND", "software")
+QtWidgets = pytest.importorskip("PySide6.QtWidgets")
+pytest.importorskip("PySide6.QtQuick")
+
+from conftest import ARABIC_FONT as NASKH  # noqa: E402
+from test_smart_reader_ui import SyncWorker, _pdf  # noqa: E402
+
+pytestmark = pytest.mark.skipif(NASKH is None, reason="خط عربي غير متوفر")
+PAGES = ["home", "reader", "add", "archive", "backup", "settings"]
+
+
+@pytest.fixture
+def qa(tmp_path, monkeypatch):
+    monkeypatch.setenv("ARCHIVE_APP_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("ARCHIVE_APP_NO_OLLAMA_AUTOSTART", "1")
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    import config
+    cfg = config.load_config()
+    cfg.update(ollama_url="http://127.0.0.1:1", own_org_names=["وزارة التخطيط النموذجية"])
+    config.save_config(cfg)
+    from ui_qml.app import QmlApp
+    q = QmlApp(app, worker_cls=SyncWorker)
+    q.tmp = tmp_path
+    q.toasts = []
+    q.app.notify.connect(lambda kind, title, text: q.toasts.append((kind, title)))
+    yield q
+    q.close()
+
+
+def _form(**kw):
+    from ui_qml import logic
+    f = logic.empty_form()
+    f.update(direction="incoming", number="12/ت/2026", date="2026-03-15", subject="صيانة المباني")
+    f["levels"] = dict(f["levels"], ministry="وزارة التخطيط النموذجية", directorate="دائرة الخدمات")
+    f.update(kw)
+    return f
+
+
+# ------------------------------------------------------------ التحميل والتنقل
+def test_qml_loads_all_pages_without_errors(qa):
+    app = QtWidgets.QApplication.instance()
+    w = qa.window
+    assert w is not None and qa.errors == []
+    assert w.objectName() == "mainWindow"
+    for k in PAGES:
+        w.setProperty("page", k)
+        app.processEvents()
+        assert w.property("page") == k
+    qa.app.toggleTheme()
+    app.processEvents()
+    assert qa.theme_map.value("dark") is True
+    qa.app.toggleTheme()
+    assert qa.errors == []
+
+
+def test_theme_choice_persists(qa):
+    import config
+    qa.app.setTheme("dark")
+    assert config.load_config()["theme"] == "dark"
+    assert qa.theme_map.value("bg") == qa.theme_map.value("bg")   # الخريطة قابلة للقراءة
+    qa.app.setTheme("light")
+    assert config.load_config()["theme"] == "light"
+
+
+# ------------------------------------------------------------ منطق النماذج
+def test_validate_rules():
+    from ui_qml import logic
+    _, err = logic.validate(_form(direction=""))
+    assert err and "وارد" in err
+    _, err = logic.validate(_form(date="99/99/2026"))
+    assert err
+    v, err = logic.validate(_form(date="15/3/2026"))
+    assert err is None and v["letter_date"] == "2026-03-15"
+    empty = logic.empty_form()
+    empty["direction"] = "misc"
+    _, err = logic.validate(empty)
+    assert err                                              # لا رقم ولا عنوان ولا جهة
+
+
+def test_dashboard_stats_counts():
+    from datetime import datetime
+    from ui_qml import logic
+    rows = [{"sender_type": "وزارة", "direction": "incoming", "letter_date": "2026-01-02",
+             "created_at": "2026-12-01 10:00"},
+            {"sender_type": "وزارة", "direction": "outgoing", "letter_date": "2025-05-05",
+             "created_at": "2026-11-01 10:00"},
+            {"sender_type": "قسم", "direction": "incoming", "letter_date": "2026-07-07",
+             "created_at": "2026-12-03 10:00"}]
+    s = logic.dashboard_stats(rows, now=datetime(2026, 12, 19, 9))
+    assert (s["total"], s["month"], s["year"]) == (3, 2, 2)
+    assert (s["incoming"], s["outgoing"], s["misc"]) == (2, 1, 0)
+    assert s["topType"] == "وزارة" and s["topCount"] == 2
+    assert s["greeting"] == "صباح الخير"
+
+
+# ------------------------------------------------------------ القراءة الذكية
+def test_reader_queue_review_and_save_flow(qa):
+    from archive_ai import store
+    r = qa.reader
+    a = _pdf(qa.tmp, "a.pdf", number="45/ت/2026", subject="صيانة المباني")
+    b = _pdf(qa.tmp, "b.pdf", number="46/ت/2026", subject="تجهيز القرطاسية")
+    assert r.add_files([a, b]) == 2
+    assert r.reviewOpen and r.counts["pending"] == 2
+    form = r.form
+    assert form["number"] == "45/ت/2026" and form["date"] == "2026-03-15"
+    assert form["subject"] == "صيانة المباني"
+    assert form["levels"]["ministry"] == "وزارة التخطيط النموذجية"
+    assert r.fieldStatus["document_number"]["kind"] == "ok"
+    assert r.showSource("document_number") is True and 0 <= r.highlight["y"] <= 1
+
+    # التكرار داخل القائمة مرفوض
+    assert r.add_files([a]) == 0 and r.counts["total"] == 2
+
+    # لا حفظ قبل الضغط على «حفظ»
+    assert qa.db.count() == 0
+    prep = r.prepareSave(form)
+    assert prep["error"] == "" and prep["needsMigration"] is True
+    assert store.schema_version(qa.db.db_path) == 0         # لا ترحيل قبل الموافقة
+    res = r.commitSave(form)
+    assert res["ok"], res
+    row = qa.db.get_all()[0]
+    assert row["subject"] == "صيانة المباني" and row["review_status"] == "reviewed"
+    assert row["direction"] == form["direction"] == "outgoing"   # الجهة من «أسماء جهتنا»
+
+    # فُتح الكتاب التالي تلقائياً
+    assert r.reviewOpen and r.form["number"] == "46/ت/2026"
+    assert [it["status"] for it in r.queueItems] == ["saved", "current"]
+    assert qa.dashboard.stats["total"] == 1 and len(qa.archive.rows) == 1
+
+    # الملف المحفوظ لا يُضاف مجدداً
+    r.removeIndex(0)
+    assert r.add_files([a]) == 0
+    assert any(kind == "warn" for kind, _ in qa.toasts)
+
+
+def test_closing_review_keeps_book_pending_and_skip(qa):
+    r = qa.reader
+    a = _pdf(qa.tmp, "a.pdf", number="45/ت/2026")
+    b = _pdf(qa.tmp, "b.pdf", number="46/ت/2026")
+    r.add_files([a, b])
+    r.closeReview()
+    assert not r.reviewOpen and qa.db.count() == 0
+    assert [it["status"] for it in r.queueItems] == ["pending", "pending"]
+    r.openNext()
+    assert r.reviewOpen and r.form["number"] == "45/ت/2026"     # من الذاكرة دون إعادة قراءة
+    r.skipCurrent()
+    assert r.form["number"] == "46/ت/2026"
+    assert [it["status"] for it in r.queueItems] == ["skipped", "current"]
+    r.clearFinished()
+    assert [it["status"] for it in r.queueItems] == ["current"]
+    assert qa.db.count() == 0
+
+
+def test_reader_rejects_invalid_form(qa):
+    r = qa.reader
+    r.add_files([_pdf(qa.tmp)])
+    assert r.prepareSave(dict(r.form, direction=""))["error"]
+    assert r.commitSave(dict(r.form, date="xx"))["ok"] is False
+    assert qa.db.count() == 0
+
+
+# ------------------------------------------------------------ الإضافة والتعديل والأرشيف
+def test_editor_insert_edit_and_learn_units(qa):
+    import config
+    e = qa.editor
+    loaded = []
+    e.formLoaded.connect(loaded.append)
+    assert e.prepareSave(_form())["error"] == ""
+    assert e.commitSave(_form())["ok"]
+    assert qa.db.count() == 1
+    row = qa.db.get_all()[0]
+    assert row["sender_name"] == "وزارة التخطيط النموذجية - دائرة الخدمات"
+    assert "دائرة الخدمات" in config.load_config()["org_units"]["directorate"]
+
+    qa.archive.edit(int(row["id"]))
+    assert e.editingId == int(row["id"]) and loaded[-1]["subject"] == "صيانة المباني"
+    assert e.commitSave(dict(loaded[-1], subject="صيانة محدثة"))["ok"]
+    assert qa.db.count() == 1 and qa.db.get_all()[0]["subject"] == "صيانة محدثة"
+    assert e.editingId == -1
+
+
+def test_archive_search_filter_sort_delete(qa):
+    e, a = qa.editor, qa.archive
+    e.commitSave(_form(number="1", subject="طلب صيانة", date="2026-01-10"))
+    e.commitSave(_form(number="2", subject="تقرير شهري", direction="outgoing", date="2026-02-10"))
+    e.commitSave(_form(number="3", subject="تعميم", direction="misc", date="2026-03-10"))
+    assert len(a.rows) == 3 and a.rows[0]["number"] == "3"        # الأحدث أولاً
+    a.search({"keyword": "صيانة"})
+    assert [r["number"] for r in a.rows] == ["1"]
+    a.search({"direction": "outgoing"})
+    assert [r["directionText"] for r in a.rows] == ["صادر"]
+    a.search({"useDates": True, "dateFrom": "2026-02-01", "dateTo": "2026-12-31"})
+    assert sorted(r["number"] for r in a.rows) == ["2", "3"]
+    a.search({})
+    a.sortBy("date")
+    assert a.sortKey == "date" and a.rows[0]["date"] == "2026-03-10"
+    a.sortBy("date")
+    assert a.rows[0]["date"] == "2026-01-10"
+    a.deleteLetter(int(a.rows[0]["id"]))
+    assert qa.db.count() == 2 and len(a.rows) == 2
+
+
+def test_settings_save_merges_config(qa):
+    import config
+    s = qa.settings
+    d = dict(s.data)
+    d["ownNames"] = "دائرة الاختبار\nقسم التجربة"
+    d["levels"] = {"section": "قسم أ\nقسم أ\nقسم ب"}
+    d["defaultMinistry"] = "  وزارة   وهمية "
+    assert s.save(d)
+    cfg = config.load_config()
+    assert cfg["own_org_names"] == ["دائرة الاختبار", "قسم التجربة"]
+    assert cfg["org_units"]["section"] == ["قسم أ", "قسم ب"]
+    assert cfg["default_ministry"] == "وزارة وهمية"
+    assert cfg["ollama_url"] == "http://127.0.0.1:1"               # بقية الإعدادات لم تُفقد
+    assert "قسم ب" in qa.reader.units["section"]                  # الجسور تحدّثت بعد الحفظ

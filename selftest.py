@@ -144,6 +144,38 @@ def run(out_path):
         return {"pyside6": pyside_version, "pages": pages, "font": font}
     _check(report, "ui", ui)
 
+    def qml_ui():
+        # الواجهة الجديدة (Qt Quick): تكشف نقص ملفات QML أو ملحقات Qt Quick في النسخة المبنية
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        os.environ["ARCHIVE_APP_NO_OLLAMA_AUTOSTART"] = "1"
+        from PySide6.QtQuick import QQuickWindow, QSGRendererInterface
+        from PySide6.QtWidgets import QApplication
+        from ui import theme
+        from ui_qml.app import QmlApp, qml_dir
+        QQuickWindow.setGraphicsApi(QSGRendererInterface.GraphicsApi.Software)
+        app = QApplication.instance() or QApplication([])
+        qa = QmlApp(app)
+        try:
+            w = qa.window
+            if w is None or qa.errors:
+                raise RuntimeError("تعذر تحميل الواجهة: " + " | ".join(qa.errors[:5]))
+            pages = ["home", "reader", "add", "archive", "backup", "settings"]
+            for k in pages:
+                w.setProperty("page", k)
+                app.processEvents()
+            qa.app.toggleTheme()
+            qa.app.toggleTheme()
+            app.processEvents()
+            if qa.errors:
+                raise RuntimeError("أخطاء أثناء التنقل: " + " | ".join(qa.errors[:5]))
+            font = qa.theme_map.value("font")
+            if font != theme.FONT_FAMILY:
+                raise RuntimeError(f"الخط العربي المرفق لم يُحمّل في الواجهة الجديدة ({font})")
+            return {"qml_dir": qml_dir(), "pages": pages, "font": font}
+        finally:
+            qa.close()
+    _check(report, "qml_ui", qml_ui)
+
     def windows_ocr():
         # معلومة فقط (ليست شرطاً): قارئ ويندوز يحتاج تفعيل حزمة العربية على الجهاز
         if os.name != "nt":

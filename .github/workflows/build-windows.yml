@@ -45,9 +45,11 @@ jobs:
 
       - name: بناء البرنامج (مجلد واحد onedir)
         run: |
-          "VERSION = `"2.1.${{ github.run_number }}`"" | Out-File -Encoding utf8 ui/_version.py
+          "VERSION = `"3.0.${{ github.run_number }}`"" | Out-File -Encoding utf8 ui/_version.py
           pyinstaller --noconfirm --onedir --windowed --name "$env:APP_NAME" `
-            --add-data "ui/fonts;ui/fonts" --collect-submodules winrt `
+            --add-data "ui/fonts;ui/fonts" --add-data "ui_qml/qml;ui_qml/qml" `
+            --hidden-import PySide6.QtQuick --hidden-import PySide6.QtQuickControls2 `
+            --collect-submodules winrt `
             --exclude-module PyQt5 --exclude-module paddle --exclude-module paddleocr `
             --exclude-module pytest main.py
 
@@ -86,7 +88,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $ver = "2.1.${{ github.run_number }}"
+          $ver = "3.0.${{ github.run_number }}"
           New-Item -ItemType Directory -Force release | Out-Null
           $setup = Get-ChildItem installer_output\*.exe | Select-Object -First 1
           Copy-Item $setup.FullName "release\ArchiveApp-Setup-$ver.exe"
@@ -99,7 +101,8 @@ jobs:
           التثبيت: نزّل ArchiveApp-Setup-$ver.exe وشغّله على ويندوز 10/11 (64-bit). لا يحتاج صلاحيات المسؤول ولا إنترنت.
           إن ظهر تحذير Windows SmartScreen: More info ثم Run anyway (الملف غير موقّع رقمياً).
 
-          واجهة جديدة (PySide6): صفحة رئيسية، سحب وإفلات، وضع فاتح/داكن، وخط عربي مرفق.
+          تصميم جديد كلياً للواجهات بتقنية Qt Quick (QML): هوية رسمية بالكحلي والذهبي، وضع داكن، رسوم انتقالية، ونافذة مراجعة لكل كتاب.
+          الواجهة الكلاسيكية السابقة متاحة بتشغيل البرنامج مع الخيار --classic. طريقة العمل وقاعدة البيانات لم تتغيرا.
           محرّكا قراءة: Tesseract المرفق، وقارئ ويندوز المدمج (يُفعَّل من الإعدادات بعد إضافة حزمة العربية في ويندوز).
           الاستخراج السريع بالقواعد يعمل دون أي تنزيل؛ النموذج اللغوي المحلي اختياري. راجع docs/USER_GUIDE_AR.md.
           بصمة الملف SHA-256: $hash

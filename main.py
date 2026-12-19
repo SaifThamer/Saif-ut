@@ -4,6 +4,7 @@
 كل القراءة والاستخراج يجري على هذا الجهاز دون إنترنت.
 
     python main.py                 تشغيل البرنامج
+    python main.py --classic       تشغيل الواجهة الكلاسيكية (Qt Widgets) بدل الواجهة الجديدة
     python main.py --self-test     فحص ذاتي لمحرك القراءة (دون واجهة)
 """
 
@@ -21,15 +22,25 @@ def main():
 
     import config as app_config
     from ui import theme
-    from ui.main_window import MainWindow
 
+    cfg = app_config.load_config()
+    classic = "--classic" in sys.argv or cfg.get("ui") == "classic"
     app = QApplication(sys.argv)
     app.setApplicationName("الأرشيف الرسمي")
-    theme.setup_app(app, app_config.load_config().get("theme", "light"))
+    theme.setup_app(app, cfg.get("theme", "light"))
+    if not classic:
+        # الواجهة الجديدة (Qt Quick / QML)؛ عند تعذر تحميلها نعود للواجهة الكلاسيكية
+        try:
+            from ui_qml.app import run
+            sys.exit(run(app))
+        except SystemExit:
+            raise
+        except Exception as e:
+            sys.stderr.write(f"تعذر تشغيل الواجهة الجديدة، تُستخدم الكلاسيكية: {e}\n")
+    from ui.main_window import MainWindow
     window = MainWindow()
     window.show()
     sys.exit(app.exec())
-
 
 def __getattr__(name):            # توافق: main.MainWindow كما في الإصدارات السابقة
     if name == "MainWindow":

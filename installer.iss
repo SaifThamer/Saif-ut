@@ -3,7 +3,7 @@
 ; أو استخدمه تلقائيًا عبر GitHub Actions الموجود في .github/workflows/build-windows.yml
 
 #define MyAppName "نظام الأرشيف الرسمي"
-#define MyAppVersion "2.1"
+#define MyAppVersion "3.0"
 #define MyAppExeName "الأرشيف_الرسمي.exe"
 
 [Setup]

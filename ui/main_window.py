@@ -26,7 +26,7 @@ from ui.widgets import label
 try:
     from ui._version import VERSION as APP_VERSION      # يُكتب أثناء البناء
 except ImportError:
-    APP_VERSION = "2.1-dev"
+    APP_VERSION = "3.0-dev"
 SENDER_TYPES = ["وزارة", "دائرة", "قسم", "شعبة", "وحدة", "هيئة", "مديرية"]
 
 # (المفتاح، النص، الأيقونة)
