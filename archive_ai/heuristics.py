@@ -23,7 +23,10 @@ _TO_SIR = re.compile(r"^(?:إلى\s+|الى\s+)?(?:السيد(?:ة)?|الساد�
                      r"(?:\s+(?:المحترم(?:ة|ون|ين)?|الموقر(?:ة)?))?\s*[.،,]?$")
 _FROM = re.compile(_A + r"(?:من|From)\s*[:/：]\s*(.+)$", re.I)
 _SUBJ = re.compile(r"^(?:الموضوع|موضوع|م|Subject|Subj|Re)\s*[:/：]\s*(.+)$", re.I)
-_ATT = re.compile(r"^(?:المرفقات|المرفق|مرفقات|Attachments?|Enclosures?|Encl)\.?\s*[:/：]\s*(.+)$", re.I)
+_ATT_WORD = r"(?:المر\s?ا?فقات|المرفق|مرفقات|Attachments?|Enclosures?|Encl)"
+_ATT = re.compile(r"^" + _ATT_WORD + r"\.?\s*[:/：]\s*(.+)$", re.I)
+_ATT_ALONE = re.compile(r"^" + _ATT_WORD + r"\.?\s*[:/：]?\s*$", re.I)
+_BULLET = re.compile(r"^(?:[•·●▪◦○©®*\-–o]|[\d٠-٩]{1,2}\s*[-.)])\s*")
 _CC = re.compile(r"^(?:نسخة\s+منه|نسخه\s+منه|صورة\s+منه|CC|C\.C\.)", re.I)
 _DEPT = re.compile(r"^(?:القسم|الشعبة|الجهة)\s+(?:المعني(?:ة)?|المختص(?:ة)?)\s*[:/：]\s*(.+)$")
 
@@ -39,7 +42,7 @@ _SIGN_OFF = re.compile(r"^(?:مع\s+(?:التقدير|الشكر|الاحترا�
 
 _KIND_TITLES = [
     ("administrative_order", re.compile(r"(?<![\w])(?:أمر|امر)\s+(?:\w+\s+)?(?:إداري|اداري)(?![\w])")),
-    ("circular", re.compile(r"(?<![\w])(?:تعميم|Circular)(?![\w])", re.I)),
+    ("circular", re.compile(r"(?<![\w])(?:تعميم|اعمام|إعمام|Circular)(?![\w])", re.I)),
     ("internal_memo", re.compile(r"(?<![\w])(?:مذكرة|مذكره|Memorandum|Memo)(?![\w])", re.I)),
     ("report", re.compile(r"^(?:تقرير|Report)(?![\w])", re.I)),
     ("notification", re.compile(r"(?<![\w])(?:إشعار|اشعار|تبليغ|Notice|Notification)(?![\w])", re.I)),
@@ -48,7 +51,7 @@ _KIND_TITLES = [
 _REQUEST_BODY = re.compile(r"(?:أنا\s+المواطن|انا\s+المواطن|أرجو\s+التفضل|ارجو\s+التفضل|مقدم\s+الطلب|"
                            r"I\s+kindly\s+request|I\s+would\s+like\s+to\s+request)", re.I)
 _NOTIFY_BODY = re.compile(r"^(?:نشعركم|نبلغكم|نحيطكم\s+علماً\s+بوجوب)")
-_CIRCULAR_BODY = re.compile(r"(?:يعمم\s+للعمل|يُعمم|للتعميم|يعمم\s+على)")
+_CIRCULAR_BODY = re.compile(r"(?:يعمم\s+للعمل|يُعمم|للتعميم|يعمم\s+على|للإعمام|للاعمام)")
 _ORDER_BODY = re.compile(r"(?:استناداً|استنادا)\s+(?:إلى|الى)\s+(?:الصلاحيات|الصلاحية).{0,80}(?:تقرر|نقرر|قررنا)")
 
 # كتب مشار إليها: «ذي العدد 550 في 20/2/2026»، «المرقم 233 في 5/1/2026»، «Your Ref: SUP/88»
@@ -89,10 +92,35 @@ def _noisy(line):
     good = [t for t in toks if re.fullmatch(r"[\w\u0600-\u06FF\ufffd().،,'-]{2,}", t)]
     if len(good) / len(toks) < 0.75:
         return True
+    # صف نجوم/زخرفة يقرؤه OCR كلمات قصيرة مكررة («ok ok عد مد ok …»)
+    if len(toks) >= 6:
+        short = sum(1 for t in toks if len(t) <= 3)
+        if short / len(toks) >= 0.6 or len(set(toks)) / len(toks) < 0.5:
+            return True
     # خليط كلمات عربية ولاتينية قصيرة بلا معنى («العدب ror alto»)
     latin = [t for t in toks if re.fullmatch(r"[A-Za-z]+", t)]
     arabic = [t for t in toks if re.search(r"[\u0600-\u06FF]", t)]
     return bool(latin and arabic and all(len(t) <= 4 for t in latin))
+
+
+def _arabic_doc(lines):
+    text = " ".join(lines)
+    ar = len(re.findall(r"[\u0621-\u064A]", text))
+    la = len(re.findall(r"[A-Za-z]", text))
+    return ar > 2 * la
+
+
+_JUNK_TOKEN = re.compile(r"^(?:[A-Za-z!?.]{1,4}|[^\w\u0600-\u06FF\d٠-٩()/+\-]+|"
+                         r".*[¥“”‘’™§¶£€$%&@#].*)$")
+
+
+def _drop_latin_junk(line):
+    """في سطر عربي: حذف بقايا OCR اللاتينية القصيرة («ABS»، «hl»، «Y-Y1/0/¥-») — لا تُضاف كلمات."""
+    toks = line.split()
+    ar = sum(1 for t in toks if re.search(r"[\u0621-\u064A]", t))
+    if not toks or ar / len(toks) < 0.6:
+        return line
+    return " ".join(t for t in toks if not _JUNK_TOKEN.match(t)).strip()
 
 
 def _is_label_line(line):
@@ -142,10 +170,22 @@ def find_subject(lines):
 
 
 def find_attachments(lines):
-    for ln in lines:
+    for i, ln in enumerate(lines):
         m = _ATT.match(ln)
         if m:
             return m.group(1).strip(" .:") or None
+        if _ATT_ALONE.match(ln):
+            # «المرفقات» وحدها في سطر: البنود في الأسطر التالية (غالباً بنقاط •)
+            items = []
+            for nxt in lines[i + 1:i + 6]:
+                bullet = _BULLET.match(nxt)
+                item = _BULLET.sub("", nxt).strip(" .:")
+                if not item or _noisy(item) or (items and not bullet) or len(item) > 80:
+                    break
+                items.append(item)
+                if not bullet:
+                    break
+            return "، ".join(items) or None
     return None
 
 
@@ -209,7 +249,8 @@ def find_sender(lines, kind=None):
     # الترويسة: الأسطر الأولى قبل «إلى/» أو الموضوع أو المتن. في الترويسة ذات العمودين يقع
     # «العدد/التاريخ» على نفس سطر اسم الجهة، فنأخذ الجزء الذي يسبق التسمية.
     parts = []
-    for ln in lines[:8]:
+    arabic = _arabic_doc(lines)
+    for ln in lines[:14]:
         if (_TO.search(ln) or _TO_SIR.match(ln) or _SUBJ.match(ln) or _SALUTATION.match(ln)
                 or _looks_like_body(ln)):
             break
@@ -219,11 +260,17 @@ def find_sender(lines, kind=None):
             ln = ln[:m.start()].strip(" -–/|")
             if not ln:
                 continue
-        if _NOT_SENDER.match(ln):
-            if parts:
-                break
+        if arabic:
+            # كتاب عربي بترويسة إنجليزية موازية: العمود الإنجليزي ترجمة لا جهة ثانية
+            ln = " ".join(t for t in ln.split() if not re.fullmatch(r"[A-Za-z.&,:'()\-]+", t)).strip()
+            if not ln:
+                continue
+        # «جمهورية العراق» (وأخطاء OCR فيها مثل «جمهوزية») تُحذف ويبقى ما بجانبها في السطر
+        ln = re.sub(r"(?:^|\s)(?:ال)?(?:جمه\S{0,3}ية|المملكة)\s+\S+(?:\s+\S+ية)?", " ", ln).strip()
+        if not ln or _NOT_SENDER.match(ln):
             continue
-        if re.search(r"\d{3,}|[٠-٩]{3,}", ln) or len(ln) > 60 or _noisy(ln):
+        if (re.search(r"\d{3,}|[٠-٩]{3,}", ln) or len(ln) > 60 or _noisy(ln)
+                or len(ln.split()) < 2):
             continue
         parts.append(ln)
         if len(parts) == 3:
@@ -294,7 +341,10 @@ def summarize(lines, max_chars=220):
         if started:
             if _SIGN_OFF.match(ln) or _ATT.match(ln) or _CC.match(ln):
                 break
-            if _is_label_line(ln):
+            if _is_label_line(ln) or _noisy(ln):
+                continue
+            ln = _drop_latin_junk(ln)
+            if len(ln.split()) < 2:
                 continue
             body.append(ln)
             if sum(len(b) for b in body) >= max_chars:
@@ -306,19 +356,55 @@ def summarize(lines, max_chars=220):
     return s
 
 
+_NUM_LABEL_LINE = re.compile(r"^(?:العدد|الرقم|رقمنا|رقم\s+الكتاب|No\.?|Ref(?:erence)?\.?\s*No\.?|Our\s+Ref)"
+                             r"\s*[:：/]?\s*(.*)$", re.I)
+_ANY_LABEL_PREFIX = re.compile(r"^(?:التاريخ|تاريخ\s+الكتاب|Date|DEP|الموافق)\s*[:：/]?\s*", re.I)
+
+
+def find_number(text, lines):
+    nums = find_number_candidates(text)
+    if nums:
+        return nums[0][0]
+    # «العدد : هـ ت/ت خ /» والرقم نفسه في السطر التالي (ترويسة يكون فيها الرقم تحت التسمية)
+    for i, ln in enumerate(lines[:20]):
+        m = _NUM_LABEL_LINE.match(ln)
+        if not m or re.search(r"[\d٠-٩]", m.group(1)):
+            continue
+        prefix = m.group(1).strip()
+        for nxt in lines[i + 1:i + 3]:
+            if _TO.search(nxt) or _SUBJ.match(nxt) or _NUM_LABEL_LINE.match(nxt):
+                break                 # «NO:» الإنجليزية يليها «العدد:» العربية: نترك الحكم لها
+            rest = _ANY_LABEL_PREFIX.sub("", nxt).strip()
+            if (re.fullmatch(r"[\w/\-\s]{0,12}[\d٠-٩][\d٠-٩\w/\-]{0,15}", rest)
+                    and not parse_date(rest)[0]):
+                return (prefix + " " + rest).strip()
+    return None
+
+
+def find_date(text, lines, number=None):
+    raw = []
+    for val, _ in find_date_candidates(text):
+        if number and val in number:
+            continue                  # قيمة تحت «التاريخ:» هي في الحقيقة تتمة رقم الكتاب
+        if parse_date(val)[0]:
+            return val
+        raw.append(val)
+    # تاريخ منفرد في سطر: الترويسة أولاً ثم أسفل الكتاب (توقيع الطلبات)
+    for ln in lines[:15] + lines[-8:]:
+        if _date_only(ln):
+            return ln
+    return raw[0] if raw else None   # قيمة غير صالحة تُعرض مُعلَّمة للمراجعة
+
+
 def extract_heuristic(text) -> LLMExtraction:
     lines = _lines(text)
-    nums = find_number_candidates(text)
-    dates = find_date_candidates(text)
-    number = nums[0][0] if nums else None
-    date = dates[0][0] if dates else None
-    if date is None:
-        for ln in lines[-8:] + lines[:8]:
-            if _date_only(ln):
-                date = ln
-                break
+    number = find_number(text, lines)
+    date = find_date(text, lines, number)
     recipient = find_recipient(lines)
     subject = find_subject(lines)
+    if _arabic_doc(lines):
+        recipient = _drop_latin_junk(recipient) if recipient else recipient
+        subject = _drop_latin_junk(subject) if subject else subject
     kind = classify(lines, subject, recipient, number)
     if subject is None and kind == "report" and lines:
         subject = lines[0]

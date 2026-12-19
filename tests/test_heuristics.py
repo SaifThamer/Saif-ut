@@ -82,3 +82,46 @@ def test_merge_fills_only_empty_llm_fields():
     assert (m.document_number, m.sender) == ("1", "أ")          # قيم النموذج تبقى
     assert (m.document_date, m.recipient, m.subject) == ("1/1/2026", "ج", "د")
     assert m.related_documents == ["5 في 1/1/2026"]
+
+
+
+# نص OCR لكتاب بتخطيط شائع (كل الأسماء والأرقام خيالية): ترويسة ثلاثية (عربي | اسم الدولة |
+# إنجليزي)، الرقم تحت التسمية، صف نجوم، «المرافقات» في سطر وحده — بأخطاء OCR فعلية لنسخة ممسوحة.
+REAL_LAYOUT_OCR = """=== صفحة 1 ===
+وزارة الموارد النموذجية
+جمهورية النموذج
+Ministry of Sample Resources
+الهيئة العامة لتشغيل المشاريع النموذجية
+State Commission for Sample Projects
+قسم 4 . ل | / 7 . - ]| . 1 “-
+Sample operation projects
+DEP:
+NO:
+العدد : س ع/ص م /
+التاريخ : 40417
+2026/4/21
+الى / المديريات النموذجية كافة + ادارة المشروع الأول + ادارة المشروع الثاني
+م/ اعمام
+3k dk ok 5k عد كد ok ok كاد كاد Ske vk ok ok كاد 3k ok ok ok كاد ok ok كاد عد ok 3k 3k 3k vk
+ربطا كتاب الوزارة / دائرة المتابعة / قسم التنسيق المرقم 1171 في ٠071/1/7 المعطوف على
+كتاب الوزارة النموذجية / دائرة العقود / قسم التدريب المرقم 1/0/1 في
+Y-Y1/0/¥- , للعلم والعمل بموجبه .. لطفا
+المرافقات
+© صورة كتاب مع مرافقاته
+اسم الموقع النموذجي
+ر. القسم النموذجي"""
+
+
+def test_real_layout_trilingual_header():
+    e = extract_heuristic(REAL_LAYOUT_OCR)
+    assert e.document_number == "س ع/ص م / 40417"          # الرقم تحت «العدد» لا بجانبها
+    assert e.document_date == "2026/4/21"                   # وليس «40417» تحت «التاريخ»
+    assert e.sender == "وزارة الموارد النموذجية - الهيئة العامة لتشغيل المشاريع النموذجية"
+    assert e.recipient.startswith("المديريات النموذجية كافة")
+    assert e.subject == "اعمام"
+    assert e.document_kind.value == "circular"              # «اعمام» = تعميم
+    assert e.attachments == "صورة كتاب مع مرافقاته"
+    # الملخص بلا ضجيج صف النجوم ولا بقايا OCR اللاتينية
+    assert e.summary.startswith("ربطا كتاب الوزارة")
+    for junk in (" ok ", "3k", "¥", "Y-Y1"):
+        assert junk not in e.summary
