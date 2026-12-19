@@ -7,6 +7,12 @@ ComboBox {
     id: c
     property string placeholder: ""
     property var names: []
+    // اسم جديد كُتب يدوياً (عند Enter أو مغادرة الحقل) — يُضاف إلى القائمة المنسدلة ويُحفظ
+    signal committed(string text)
+    function commitText() {
+        var t = (editText || "").trim()
+        if (t.length && names.indexOf(t) < 0) committed(t)
+    }
     editable: true
     model: names
     font.family: Theme.font
@@ -32,6 +38,7 @@ ComboBox {
         selectedTextColor: Theme.text
         font: c.font
         verticalAlignment: Text.AlignVCenter
+        onEditingFinished: c.commitText()
         Text {
             visible: !parent.text && !parent.activeFocus
             text: c.placeholder

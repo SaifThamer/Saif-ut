@@ -144,9 +144,11 @@ GridLayout {
                     Txt { text: modelData.title; soft: true; size: 13; Layout.preferredWidth: 58 }
                     LevelBox {
                         id: lb
+                        objectName: "level_" + modelData.key
                         Layout.fillWidth: true
                         names: form.units[modelData.key] || []
                         placeholder: "اختر أو اكتب " + modelData.title
+                        onCommitted: (text) => App.addUnit(modelData.key, text)
                     }
                 }
             }

@@ -213,3 +213,26 @@ def test_save_repairs_table_even_after_version_marked(tmp_path):
                          (lid,)).fetchone() == ("7", "اختبار")
     from database import Database
     assert Database(path).count() == 2
+
+
+def test_old_table_with_required_type_column(tmp_path):
+    """جدول Letters قديم فيه أعمدة إلزامية (NOT NULL) لا يعرفها البرنامج مثل Type."""
+    path = str(tmp_path / "old.db")
+    with sqlite3.connect(path) as c:
+        c.execute("CREATE TABLE Letters (ID INTEGER PRIMARY KEY AUTOINCREMENT, Type TEXT NOT NULL,"
+                  " Pages INTEGER NOT NULL, Kept TEXT NOT NULL DEFAULT 'x')")
+        c.execute("INSERT INTO Letters (Type, Pages) VALUES ('قديم', 1)")
+    store.migrate(path)
+    rec = store.ReviewedRecord(letter_number="9", letter_date="2026-02-02",
+                               sender_name="جهة وهمية", subject="اختبار", direction="outgoing")
+    lid = store.save_manual(path, rec, user_confirmed=True)
+    with sqlite3.connect(path) as c:
+        row = c.execute("SELECT Type, Pages, Kept, letter_number FROM letters WHERE id=?",
+                        (lid,)).fetchone()
+        assert row == ("صادر", 0, "x", "9")
+        assert c.execute("SELECT Type FROM letters WHERE id=1").fetchone() == ("قديم",)
+    f = tmp_path / "in.pdf"
+    f.write_bytes(b"%PDF-1.4 test")
+    lid2 = store.save_reviewed(path, str(f), _rec(), _doc(str(f)), user_confirmed=True)
+    with sqlite3.connect(path) as c:
+        assert c.execute("SELECT Type FROM letters WHERE id=?", (lid2,)).fetchone()[0] is not None

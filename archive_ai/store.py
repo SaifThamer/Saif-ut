@@ -267,6 +267,43 @@ def _copy_original(src_path, sha, db_path):
     return target, True
 
 
+# أعمدة إلزامية (NOT NULL بلا قيمة افتراضية) قد توجد في جدول letters من برنامج سابق
+_EXTRA_CONCEPTS = [
+    ({"type", "kind", "lettertype", "letter_type", "doc_type", "category"}, "direction_label"),
+    ({"number", "no", "num", "letterno", "letter_no", "doc_no"}, "letter_number"),
+    ({"date", "letterdate", "doc_date"}, "letter_date"),
+    ({"subject", "title"}, "subject"),
+    ({"sender", "from", "source", "fromwho"}, "sender_name"),
+    ({"to", "recipient", "receiver"}, "recipient"),
+    ({"note", "notes", "remarks"}, "notes"),
+]
+
+
+def _insert_letter(conn, cols, vals):
+    """INSERT في letters مع تعبئة الأعمدة الإلزامية الإضافية لجدول قديم (مثل Type):
+    تُملأ بقيمة الحقل المقابل إن عُرف، وإلا بقيمة فارغة تناسب نوع العمود."""
+    data = dict(zip(cols, vals))
+    data["direction_label"] = DIRECTIONS.get(data.get("direction") or "", "")
+    have = {c.lower() for c in cols}
+    cols, vals = list(cols), list(vals)
+    for r in conn.execute("PRAGMA table_info(letters)"):
+        name, typ = r["name"], (r["type"] or "").upper()
+        if not r["notnull"] or r["dflt_value"] is not None or r["pk"] or name.lower() in have:
+            continue
+        key = name.lower().replace(" ", "")
+        value = None
+        for names, concept in _EXTRA_CONCEPTS:
+            if key in names:
+                value = data.get(concept)
+                break
+        if value in (None, ""):
+            value = 0 if any(t in typ for t in ("INT", "REAL", "NUM", "FLOA", "DOUB")) else ""
+        cols.append(name)
+        vals.append(value)
+    quoted = ", ".join('"' + c.replace('"', '""') + '"' for c in cols)
+    return conn.execute(f"INSERT INTO letters ({quoted}) VALUES ({', '.join('?' * len(cols))})", vals)
+
+
 def save_reviewed(db_path, source_path, record: ReviewedRecord, doc, review=None,
                   model=None, user_confirmed=False) -> int:
     """يحفظ سجلاً واحداً بعد المراجعة. يرفض الحفظ إن لم يؤكد المستخدم."""
@@ -293,8 +330,7 @@ def save_reviewed(db_path, source_path, record: ReviewedRecord, doc, review=None
                     record.document_type, record.recipient, now[:10], record.summary,
                     record.department, record.priority, record.attachments,
                     record.related_document, record.language, "reviewed", record.direction]
-            cur = conn.execute(f"INSERT INTO letters ({', '.join(cols)}) VALUES "
-                               f"({', '.join('?' * len(cols))})", vals)
+            cur = _insert_letter(conn, cols, vals)
             letter_id = cur.lastrowid
             cur = conn.execute(
                 "INSERT INTO documents (letter_id, original_name, stored_path, sha256, file_type,"
@@ -375,8 +411,7 @@ def save_manual(db_path, record: ReviewedRecord, letter_id=None, user_confirmed=
         try:
             if letter_id is None:
                 cols = MANUAL_COLUMNS + ["created_at", "updated_at", "registration_date"]
-                cur = conn.execute(f"INSERT INTO letters ({', '.join(cols)}) VALUES "
-                                   f"({', '.join('?' * len(cols))})", vals + [now, now, now[:10]])
+                cur = _insert_letter(conn, cols, vals + [now, now, now[:10]])
                 letter_id = cur.lastrowid
             else:
                 sets = ", ".join(f"{c}=?" for c in MANUAL_COLUMNS)

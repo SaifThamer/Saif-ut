@@ -66,6 +66,15 @@ def apply_palette(m, name):
     m.insert("dark", name == "dark")
 
 
+def _schema_hint(db_path):
+    """أعمدة جدول letters تُعرض مع خطأ الحفظ (للتشخيص؛ أسماء أعمدة فقط بلا بيانات)."""
+    try:
+        cols = store.letters_columns(db_path)
+        return "\n\nأعمدة جدول الكتب: " + "، ".join(cols) if cols else ""
+    except Exception:
+        return ""
+
+
 def _local_paths(urls):
     """روابط QML (file:///…) أو مسارات ← ملفات الكتب المدعومة؛ المجلد يُستبدل بملفاته."""
     out = []
@@ -87,6 +96,7 @@ class AppBridge(QObject):
     notify = Signal(str, str, str)            # النوع (ok/info/warn/bad)، العنوان، النص
     dataChanged = Signal()
     navigateRequested = Signal(str)
+    unitsUpdated = Signal()
 
     def __init__(self, db, theme_map, version, load_config=None, save_config=None):
         super().__init__()
@@ -117,6 +127,21 @@ class AppBridge(QObject):
         cfg["theme"] = name
         self.save_config(cfg)
         self.themeChanged.emit()
+
+    @Slot(str, str, result=bool)
+    def addUnit(self, level, name):
+        """يضيف اسماً جديداً إلى قائمة مستوى (وزارة/دائرة/قسم/شعبة/وحدة) ويحفظه فوراً."""
+        name = " ".join(str(name or "").split())
+        if level not in ou.LEVEL_KEYS or not name:
+            return False
+        cfg = self.load_config()
+        units = ou.units_from_config(cfg)
+        if not ou.learn(units, {level: name}):
+            return False
+        cfg["org_units"] = units
+        self.save_config(cfg)
+        self.unitsUpdated.emit()
+        return True
 
     @Slot()
     def toggleTheme(self):
@@ -606,7 +631,7 @@ class ReaderBridge(QObject):
         except store.StoreError as e:
             return {"ok": False, "message": str(e)}
         except Exception as e:
-            return {"ok": False, "message": f"تعذر الحفظ: {e}"}
+            return {"ok": False, "message": f"تعذر الحفظ: {e}" + _schema_hint(db_path)}
         self._learn_units(v["levels"])
         if self.current is not None:
             self.queue[self.current]["status"] = Q_SAVED
@@ -698,7 +723,7 @@ class EditorBridge(QObject):
                               letter_id=self.editing_id if self.editing_id >= 0 else None,
                               user_confirmed=True)
         except Exception as e:
-            return {"ok": False, "message": str(e)}
+            return {"ok": False, "message": f"تعذر الحفظ: {e}" + _schema_hint(db_path)}
         cfg = self.app.load_config()
         units = ou.units_from_config(cfg)
         if ou.learn(units, v["levels"]):

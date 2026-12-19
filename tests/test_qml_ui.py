@@ -237,3 +237,14 @@ def test_save_has_no_confirmation_dialogs(qa):
     res = r.commitSave(r.form)
     assert res["ok"], res
     assert qa.db.count() == 1
+
+
+def test_typed_level_name_is_added_to_dropdown(qa):
+    import config
+    assert qa.app.addUnit("section", "  قسم   التجربة ")
+    assert not qa.app.addUnit("section", "قسم التجربة")          # لا تكرار
+    assert not qa.app.addUnit("bogus", "x")
+    assert "قسم التجربة" in config.load_config()["org_units"]["section"]
+    assert "قسم التجربة" in qa.reader.units["section"]
+    assert "قسم التجربة" in qa.editor.units["section"]
+    assert any(lv["key"] == "section" and "قسم التجربة" in lv["text"] for lv in qa.settings.data["levels"])
