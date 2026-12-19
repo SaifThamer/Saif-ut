@@ -329,8 +329,8 @@ class SmartReaderPage(QWidget):
         self.engine_label.setObjectName("Badge")
         root.addWidget(PageHeader(
             "القراءة الذكية للكتب",
-            "اختر مجلداً فتُجلب كل كتبه دفعة واحدة، ثم يُفتح كل كتاب بدوره وتُملأ حقوله تلقائياً — "
-            "على هذا الجهاز فقط. راجع ثم احفظ لينتقل البرنامج إلى الكتاب التالي.",
+            "اختر الكتب (أو مجلداً كاملاً) فيُفتح كل كتاب في نافذة مراجعة بحقول مملوءة تلقائياً — "
+            "على هذا الجهاز فقط. احفظ فتُغلق النافذة ويُفتح الكتاب التالي.",
             right=self.engine_label))
 
         bar, bl = card(QHBoxLayout, (14, 10, 14, 10))
@@ -364,31 +364,49 @@ class SmartReaderPage(QWidget):
         bl.addLayout(col)
         root.addWidget(bar)
 
-        split = QSplitter(Qt.Orientation.Horizontal)
-        split.setChildrenCollapsible(False)
-
-        # ----- قائمة الانتظار
-        qcard, ql = card(QVBoxLayout, (12, 10, 12, 10), 6)
+        # ----- قائمة الكتب (الصفحة نفسها مختصرة: اختيار الكتب + القائمة فقط)
+        qcard, ql = card(QVBoxLayout, (16, 12, 16, 12), 8)
         self.queue_title = label("قائمة الكتب", "SectionTitle", wrap=True)
         ql.addWidget(self.queue_title)
+        ql.addWidget(label("يُفتح كل كتاب في نافذة مراجعة مستقلة؛ بعد الحفظ تُغلق النافذة ويُفتح الكتاب "
+                           "التالي. اضغط على أي كتاب في القائمة لفتحه.", "Muted", wrap=True))
         self.queue_list = QListWidget()
         self.queue_list.setWordWrap(True)
         self.queue_list.itemActivated.connect(self._queue_item_activated)
         self.queue_list.itemClicked.connect(self._queue_item_activated)
         ql.addWidget(self.queue_list, 1)
         qb = QHBoxLayout()
-        self.next_btn = QPushButton("التالي")
+        self.next_btn = QPushButton("فتح الكتاب التالي")
+        self.next_btn.setObjectName("PrimaryBtn")
         self.next_btn.clicked.connect(self.open_next)
-        self.skip_btn = QPushButton("تخطي")
-        self.skip_btn.clicked.connect(self.skip_current)
-        self.remove_btn = QPushButton("إزالة")
+        self.remove_btn = QPushButton("إزالة من القائمة")
         self.remove_btn.setObjectName("LinkBtn")
         self.remove_btn.clicked.connect(self.remove_selected)
-        for b in (self.next_btn, self.skip_btn, self.remove_btn):
-            qb.addWidget(b)
+        qb.addWidget(self.next_btn)
+        qb.addWidget(self.remove_btn)
+        qb.addStretch()
         ql.addLayout(qb)
-        qcard.setMinimumWidth(190)
-        split.addWidget(qcard)
+        root.addWidget(qcard, 1)
+
+        self._build_review_dialog()
+        self._refresh_queue()
+
+    def _build_review_dialog(self):
+        """نافذة المراجعة: الحقول + الصفحة الأصلية + حفظ. تظهر عند فتح كتاب وتختفي بعد حفظه."""
+        dlg = self.review_dlg = QDialog(self)
+        dlg.setObjectName("ReviewDialog")
+        dlg.setWindowTitle("مراجعة الكتاب")
+        dlg.setWindowModality(Qt.WindowModality.ApplicationModal)
+        dlg.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
+        dlg.rejected.connect(self._review_closed)
+        root = QVBoxLayout(dlg)
+        root.setContentsMargins(18, 14, 18, 14)
+        root.setSpacing(10)
+        self.review_title = label("", "SectionTitle", wrap=True)
+        root.addWidget(self.review_title)
+
+        split = QSplitter(Qt.Orientation.Horizontal)
+        split.setChildrenCollapsible(False)
 
         # ----- الحقول
         form_card, fl = card(QVBoxLayout, (16, 12, 16, 12))
@@ -410,6 +428,7 @@ class SmartReaderPage(QWidget):
         fs.setWidgetResizable(True)
         fs.setWidget(self.form)
         fl.addWidget(fs, 1)
+        form_card.setMinimumWidth(520)
         split.addWidget(form_card)
 
         # ----- المعاينة والنص والتفاصيل
@@ -422,26 +441,53 @@ class SmartReaderPage(QWidget):
         self.details = QListWidget()
         self.details.setWordWrap(True)
         self.tabs.addTab(self.details, "الملاحظات والتكرار")
+        self.tabs.setMinimumWidth(300)
         split.addWidget(self.tabs)
-        form_card.setMinimumWidth(500)
-        self.tabs.setMinimumWidth(260)
-        split.setStretchFactor(0, 0)
-        split.setStretchFactor(1, 3)
-        split.setStretchFactor(2, 2)
-        split.setSizes([200, 620, 380])
+        split.setStretchFactor(0, 3)
+        split.setStretchFactor(1, 2)
+        split.setSizes([640, 460])
         root.addWidget(split, 1)
 
         btns = QHBoxLayout()
+        self.close_btn = QPushButton("إغلاق دون حفظ")
+        self.close_btn.clicked.connect(dlg.reject)
+        self.skip_btn = QPushButton("تخطي هذا الكتاب")
+        self.skip_btn.clicked.connect(self.skip_current)
+        btns.addWidget(self.close_btn)
+        btns.addWidget(self.skip_btn)
         btns.addStretch()
-        self.clear_btn = QPushButton("تفريغ الحقول")
-        self.clear_btn.clicked.connect(self.clear)
-        self.save_btn = QPushButton("مراجعة وحفظ ثم التالي")
+        self.save_btn = QPushButton("حفظ")
         self.save_btn.setObjectName("PrimaryBtn")
+        self.save_btn.setMinimumWidth(160)
         self.save_btn.setEnabled(False)
         self.save_btn.clicked.connect(self.save)
-        btns.addWidget(self.clear_btn)
         btns.addWidget(self.save_btn)
         root.addLayout(btns)
+
+    def _show_review(self):
+        dlg = self.review_dlg
+        if not dlg.isVisible():
+            geo = (self.screen() or QApplication.primaryScreen()).availableGeometry()
+            dlg.resize(min(1280, int(geo.width() * 0.92)), min(860, int(geo.height() * 0.9)))
+        dlg.show()
+        dlg.raise_()
+        dlg.activateWindow()
+
+    def _hide_review(self):
+        if self.review_dlg.isVisible():
+            self.review_dlg.blockSignals(True)
+            self.review_dlg.hide()
+            self.review_dlg.blockSignals(False)
+
+    def _review_closed(self):
+        """إغلاق النافذة دون حفظ: يبقى الكتاب في القائمة «بانتظار الحفظ» ويُفتح فوراً لاحقاً."""
+        if self.current is not None and self.queue[self.current]["status"] == Q_CURRENT:
+            self.queue[self.current]["status"] = Q_PENDING
+            if self.result:
+                self.cache[self.queue[self.current]["path"]] = self.result
+        self.current = None
+        self._clear_fields()
+        self.file_label.setText("أُغلقت نافذة المراجعة دون حفظ")
         self._refresh_queue()
 
     # ------------------------------------------------------------ حالة المحركات
@@ -610,6 +656,7 @@ class SmartReaderPage(QWidget):
     def skip_current(self):
         if self.current is not None and self.queue[self.current]["status"] == Q_CURRENT:
             self.queue[self.current]["status"] = Q_SKIPPED
+            self._hide_review()
             self.open_next()
             self._refresh_queue()
 
@@ -757,7 +804,10 @@ class SmartReaderPage(QWidget):
         self.save_btn.setEnabled(True)
         if rv.duplicates and rv.duplicates[0].kind == "same_file":
             self.tabs.setCurrentWidget(self.details)
+        self.review_title.setText(os.path.basename(res.path))
+        self.review_dlg.setWindowTitle(f"مراجعة الكتاب — {os.path.basename(res.path)}")
         self._refresh_queue()
+        self._show_review()
         self._start_prefetch()
 
     def _fill_details(self):
@@ -784,7 +834,7 @@ class SmartReaderPage(QWidget):
             self.tabs.setCurrentWidget(self.preview)
             self.preview.show_source(fr.source.page_no, fr.source.bbox)
         elif row.status.toolTip():
-            QMessageBox.information(self, row.label.text(), row.status.toolTip())
+            QMessageBox.information(self.review_dlg, row.label.text(), row.status.toolTip())
 
     def set_editor_value(self, key, value):
         if key == "document_date":
@@ -800,7 +850,7 @@ class SmartReaderPage(QWidget):
             return
         v, err = self.form.validate()
         if err:
-            QMessageBox.warning(self, "راجع الحقول", err)
+            QMessageBox.warning(self.review_dlg, "راجع الحقول", err)
             return
         rec = store.ReviewedRecord(
             letter_number=v["letter_number"], letter_date=v["letter_date"],
@@ -809,23 +859,24 @@ class SmartReaderPage(QWidget):
             direction=v["direction"])
         pending = [(row.label.text(), row.review.messages[0]) for row in self.rows.values()
                    if row.review and row.review.flags and row.kind in ("warn", "bad")]
-        dlg = ConfirmReviewDialog(pending, self.result.review.duplicates, self)
+        dlg = ConfirmReviewDialog(pending, self.result.review.duplicates, self.review_dlg)
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
         db_path = self.db.db_path
         try:
-            if not ensure_migrated(self, db_path):
+            if not ensure_migrated(self.review_dlg, db_path):
                 return
             model = self.result.outcome.model if self.result.used_llm and self.result.outcome else None
             new_id = store.save_reviewed(db_path, self.result.path, rec, self.result.doc,
                                          self.result.review, model=model, user_confirmed=True)
         except store.StoreError as e:
-            QMessageBox.warning(self, "لم يُحفظ", str(e))
+            QMessageBox.warning(self.review_dlg, "لم يُحفظ", str(e))
             return
         except Exception as e:
-            QMessageBox.critical(self, "خطأ", f"تعذر الحفظ: {e}")
+            QMessageBox.critical(self.review_dlg, "خطأ", f"تعذر الحفظ: {e}")
             return
         self._learn_units(v["levels"])
+        self._hide_review()                       # تختفي نافذة المراجعة بعد الحفظ
         if self.current is not None:
             self.queue[self.current]["status"] = Q_SAVED
         self.file_label.setText(f"حُفظ الكتاب برقم تسلسلي {new_id}")
@@ -860,6 +911,7 @@ class SmartReaderPage(QWidget):
         self.save_btn.setEnabled(False)
 
     def clear(self):
+        self._hide_review()
         self._clear_fields()
         self.file_label.setText("لم يُختر ملف")
 

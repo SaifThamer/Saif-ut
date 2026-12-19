@@ -144,14 +144,16 @@ def test_folder_batch_queue_no_duplicates(app_env, monkeypatch):
     assert page.add_files(files) == 2
     assert infos and "مكرر" in infos[-1]
     assert page.e_number.text() == "11/ت/2026"           # فُتح الأول وملئت حقوله تلقائياً
+    assert page.review_dlg.isVisible()                   # في نافذة مراجعة مستقلة
     assert page.add_files(files) == 0                    # لا يتكرر ما بانتظار الحفظ
     assert len(page.queue) == 2
 
     page.save()                                          # يحفظ ويفتح التالي تلقائياً
     assert w.current_key() == "reader"
     assert page.queue[0]["status"] == srp.Q_SAVED
-    assert page.e_number.text() == "22/ت/2026"
+    assert page.e_number.text() == "22/ت/2026" and page.review_dlg.isVisible()
     page.save()
+    assert not page.review_dlg.isVisible()               # اختفت النافذة بعد حفظ الأخير
     assert w.db.count() == 2 and all(it["status"] == srp.Q_SAVED for it in page.queue)
     assert page.result is None
 
@@ -312,3 +314,21 @@ def test_dropping_a_folder_expands_to_its_documents(app_env, tmp_path):
     m = QMimeData()
     m.setUrls([QUrl.fromLocalFile(str(folder))])
     assert dropped_files(m) == [os.path.normpath(a)]
+
+
+def test_closing_review_window_keeps_book_pending(app_env, monkeypatch):
+    app, w, tmp = app_env
+    from ui import smart_reader_page as srp
+    monkeypatch.setattr(srp, "AnalyzeWorker", SyncWorker)
+    _accept_all(monkeypatch, srp)
+    page = w.smart_page
+    a = _pdf(tmp, "a.pdf", "11/ت/2026")
+    page.add_files([a])
+    assert page.review_dlg.isVisible()
+    page.review_dlg.reject()                             # «إغلاق دون حفظ»
+    assert not page.review_dlg.isVisible() and w.db.count() == 0
+    assert page.queue[0]["status"] == srp.Q_PENDING and a in page.cache
+    page.open_next()                                     # يُفتح فوراً من الذاكرة
+    assert page.review_dlg.isVisible() and page.e_number.text() == "11/ت/2026"
+    page.save()
+    assert w.db.count() == 1 and not page.review_dlg.isVisible()
