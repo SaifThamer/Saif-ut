@@ -172,3 +172,44 @@ def test_migrate_creates_missing_letters_table(tmp_path):
     with sqlite3.connect(path) as c:
         cols = {r[1] for r in c.execute("PRAGMA table_info(letters)")}
     assert {"letter_number", "sender_name", "direction"} <= cols
+
+
+def _foreign_db(tmp_path):
+    """قاعدة من برنامج آخر: جدول Letters (بحرف كبير) بأعمدة مختلفة وسجل قائم."""
+    path = str(tmp_path / "foreign.db")
+    with sqlite3.connect(path) as c:
+        c.execute("CREATE TABLE Letters (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT)")
+        c.execute("INSERT INTO Letters (title) VALUES ('سجل قديم')")
+    return path
+
+
+def test_foreign_letters_table_is_repaired_additively(tmp_path):
+    path = _foreign_db(tmp_path)
+    backup = store.migrate(path)
+    assert backup and os.path.exists(backup)
+    cols = store.letters_columns(path)
+    assert {"title", "letter_number", "sender_name", "direction"} <= set(cols)
+    with sqlite3.connect(path) as c:
+        assert c.execute("SELECT title FROM letters").fetchall() == [("سجل قديم",)]   # لم يُمس
+    with sqlite3.connect(backup) as c:                                           # النسخة = الأصل
+        assert [r[1] for r in c.execute("PRAGMA table_info(Letters)")] == ["id", "title"]
+
+
+def test_save_repairs_table_even_after_version_marked(tmp_path):
+    """القاعدة رُحِّلت (الإصدار 2) لكن الأعمدة الأساسية ناقصة — كما حدث على جهاز فعلي."""
+    path = _foreign_db(tmp_path)
+    with sqlite3.connect(path) as c:
+        for col, typ in store.NEW_LETTER_COLUMNS:
+            c.execute(f"ALTER TABLE Letters ADD COLUMN {col} {typ}")
+        for sql in store.NEW_TABLES:
+            if "letter_number" not in sql:
+                c.execute(sql)
+        c.execute("INSERT INTO schema_meta VALUES ('version', ?)", (str(store.SCHEMA_VERSION),))
+    lid = store.save_manual(path, store.ReviewedRecord(letter_number="7", letter_date="2026-01-01",
+                                                       sender_name="جهة وهمية", subject="اختبار"),
+                            user_confirmed=True)
+    with sqlite3.connect(path) as c:
+        assert c.execute("SELECT letter_number, subject FROM letters WHERE id=?",
+                         (lid,)).fetchone() == ("7", "اختبار")
+    from database import Database
+    assert Database(path).count() == 2

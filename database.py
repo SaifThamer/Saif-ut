@@ -47,6 +47,10 @@ class Database:
         """)
         conn.commit()
         conn.close()
+        # قاعدة قديمة أو من برنامج آخر قد تحوي جدول letters (أو Letters) بأعمدة ناقصة:
+        # تُضاف الناقصة فقط بعد نسخة احتياطية (لا حذف ولا تعديل لأي بيانات)
+        from archive_ai.store import ensure_letters_table
+        ensure_letters_table(self.db_path)
 
     # ---------------- CRUD ----------------
 

@@ -131,25 +131,58 @@ BASE_LETTERS_TABLE = """
 """
 
 
-def migrate(db_path, backup_dir=None) -> Optional[str]:
-    """يرحّل المخطط إلى SCHEMA_VERSION. يرجع مسار النسخة الاحتياطية إن تم ترحيل، وإلا None."""
-    if schema_version(db_path) >= SCHEMA_VERSION:
-        return None
-    backup = None
+BASE_COLUMNS = [("letter_number", "TEXT"), ("sender_type", "TEXT"), ("sender_name", "TEXT"),
+                ("letter_date", "TEXT"), ("subject", "TEXT"), ("notes", "TEXT"),
+                ("created_at", "TEXT"), ("updated_at", "TEXT")]
+
+
+def letters_columns(db_path):
+    """أعمدة جدول letters (بأي حالة أحرف: letters أو Letters…)، أو None إن لم يوجد."""
     with closing(_connect(db_path)) as conn:
-        has_letters = conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='letters'").fetchone()
-    if not has_letters:
-        # قاعدة فارغة أو جديدة: يُنشأ الجدول الأساسي (نفس مخطط database.py) بدل إيقاف الحفظ.
-        # لا يُحذف ولا يُعدَّل شيء: الجدول غير موجود أصلاً.
+        row = conn.execute("SELECT name FROM sqlite_master WHERE type='table' "
+                           "AND lower(name)='letters'").fetchone()
+        if not row:
+            return None
+        return [r["name"] for r in conn.execute("PRAGMA table_info(letters)")]
+
+
+def ensure_letters_table(db_path, backup_dir=None) -> Optional[str]:
+    """يتأكد من وجود جدول letters بأعمدته الأساسية — إضافةً فقط، دون حذف أو تعديل أي بيانات.
+    قاعدة قديمة أو من برنامج آخر قد تحوي الجدول بأعمدة ناقصة: تُضاف الناقصة (NULL للسجلات
+    الموجودة) بعد نسخة احتياطية كاملة. يرجع مسار النسخة الاحتياطية إن عُدِّل شيء."""
+    cols = letters_columns(db_path)
+    if cols is None:
         with closing(_connect(db_path)) as conn:
             conn.execute(BASE_LETTERS_TABLE)
             conn.commit()
-    backup = backup_database(db_path, backup_dir)
+        return None
+    have = {c.lower() for c in cols}
+    missing = [(c, t) for c, t in BASE_COLUMNS if c not in have]
+    if not missing:
+        return None
+    backup = backup_database(db_path, backup_dir, tag="pre_repair")
     with closing(_connect(db_path)) as conn:
         try:
             conn.execute("BEGIN")
-            existing = {r["name"] for r in conn.execute("PRAGMA table_info(letters)")}
+            for col, typ in missing:
+                conn.execute(f"ALTER TABLE letters ADD COLUMN {col} {typ}")
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+    return backup
+
+
+def migrate(db_path, backup_dir=None) -> Optional[str]:
+    """يرحّل المخطط إلى SCHEMA_VERSION. يرجع مسار النسخة الاحتياطية إن تم ترحيل، وإلا None."""
+    repaired = ensure_letters_table(db_path, backup_dir)
+    if schema_version(db_path) >= SCHEMA_VERSION:
+        return repaired
+    backup = repaired or backup_database(db_path, backup_dir)
+    with closing(_connect(db_path)) as conn:
+        try:
+            conn.execute("BEGIN")
+            existing = {r["name"].lower() for r in conn.execute("PRAGMA table_info(letters)")}
             for col, typ in NEW_LETTER_COLUMNS:
                 if col not in existing:
                     conn.execute(f"ALTER TABLE letters ADD COLUMN {col} {typ}")
@@ -241,6 +274,7 @@ def save_reviewed(db_path, source_path, record: ReviewedRecord, doc, review=None
         raise StoreError("لا يُحفظ المستند قبل مراجعة المستخدم وتأكيده")
     if schema_version(db_path) < SCHEMA_VERSION:
         raise StoreError("قاعدة البيانات غير مرحَّلة؛ استدعِ migrate أولاً")
+    ensure_letters_table(db_path)            # إصلاح إضافي لقاعدة بأعمدة أساسية ناقصة
     sha = sha256_file(source_path)
     with closing(_connect(db_path)) as conn:
         if conn.execute("SELECT 1 FROM documents WHERE sha256=?", (sha,)).fetchone():
@@ -333,6 +367,7 @@ def save_manual(db_path, record: ReviewedRecord, letter_id=None, user_confirmed=
         raise StoreError("لا يُحفظ قبل مراجعة المستخدم وتأكيده")
     if schema_version(db_path) < SCHEMA_VERSION:
         raise StoreError("قاعدة البيانات غير مرحَّلة؛ استدعِ migrate أولاً")
+    ensure_letters_table(db_path)            # إصلاح إضافي لقاعدة بأعمدة أساسية ناقصة
     now = _now()
     vals = [getattr(record, c) for c in MANUAL_COLUMNS]
     with closing(_connect(db_path)) as conn:
