@@ -116,6 +116,21 @@ def backup_database(db_path, backup_dir=None, tag="pre_migration") -> str:
     return target
 
 
+BASE_LETTERS_TABLE = """
+    CREATE TABLE IF NOT EXISTS letters (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        letter_number TEXT,
+        sender_type TEXT,
+        sender_name TEXT,
+        letter_date TEXT,
+        subject TEXT,
+        notes TEXT,
+        created_at TEXT,
+        updated_at TEXT
+    )
+"""
+
+
 def migrate(db_path, backup_dir=None) -> Optional[str]:
     """يرحّل المخطط إلى SCHEMA_VERSION. يرجع مسار النسخة الاحتياطية إن تم ترحيل، وإلا None."""
     if schema_version(db_path) >= SCHEMA_VERSION:
@@ -125,7 +140,11 @@ def migrate(db_path, backup_dir=None) -> Optional[str]:
         has_letters = conn.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='letters'").fetchone()
     if not has_letters:
-        raise StoreError("جدول letters غير موجود؛ افتح البرنامج الأساسي مرة واحدة أولاً")
+        # قاعدة فارغة أو جديدة: يُنشأ الجدول الأساسي (نفس مخطط database.py) بدل إيقاف الحفظ.
+        # لا يُحذف ولا يُعدَّل شيء: الجدول غير موجود أصلاً.
+        with closing(_connect(db_path)) as conn:
+            conn.execute(BASE_LETTERS_TABLE)
+            conn.commit()
     backup = backup_database(db_path, backup_dir)
     with closing(_connect(db_path)) as conn:
         try:

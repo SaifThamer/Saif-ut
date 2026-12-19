@@ -161,3 +161,14 @@ def test_saved_hashes(tmp_path):
     store.save_reviewed(path, str(f), _rec(direction="incoming"), _doc(str(f)), user_confirmed=True)
     from archive_ai.validate import sha256_file
     assert store.saved_hashes(path) == {sha256_file(str(f))}
+
+
+def test_migrate_creates_missing_letters_table(tmp_path):
+    """قاعدة فارغة (دون جدول letters): الترحيل يُنشئ الجدول بدل إيقاف الحفظ."""
+    path = str(tmp_path / "empty.db")
+    sqlite3.connect(path).close()
+    assert store.migrate(path)
+    assert store.schema_version(path) == store.SCHEMA_VERSION
+    with sqlite3.connect(path) as c:
+        cols = {r[1] for r in c.execute("PRAGMA table_info(letters)")}
+    assert {"letter_number", "sender_name", "direction"} <= cols

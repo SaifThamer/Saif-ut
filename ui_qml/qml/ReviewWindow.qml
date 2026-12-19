@@ -38,15 +38,12 @@ Window {
     function startSave() {
         var r = Reader.prepareSave(form.collect())
         if (r.error) { errBox.message = r.error; errBox.open(); return }
-        confirm.pending = r.pending
-        confirm.duplicates = r.duplicates
-        confirm.needsMigration = r.needsMigration
-        confirm.open()
+        rw.commit()                 // الضغط على «حفظ» هو تأكيد المستخدم بعد المراجعة
     }
     function commit() {
         var r = Reader.commitSave(form.collect())
         if (r.ok) {
-            App.notify("ok", "تم الحفظ", r.message + (r.backup ? "\nنسخة احتياطية قبل تحديث القاعدة: " + r.backup : ""))
+            App.notify("ok", "تم الحفظ", r.message)
         } else {
             errBox.message = r.message; errBox.open()
         }
@@ -250,46 +247,6 @@ Window {
             }
         }
 
-        // ---- تأكيد الحفظ
-        Modal {
-            id: confirm
-            objectName: "confirmSave"
-            property var pending: []
-            property var duplicates: []
-            property bool needsMigration: false
-            title: "تأكيد الحفظ"
-            iconName: "shield"
-            acceptText: "حفظ"
-            acceptEnabled: chk.checked
-            onAboutToShow: chk.checked = false
-            onAccepted: needsMigration ? migrate.open() : rw.commit()
-            Txt { visible: confirm.pending.length > 0; text: "الحقول التالية ما زالت عليها ملاحظات:"
-                  strong: true; color: Theme.warn }
-            Repeater {
-                model: confirm.pending
-                Txt { text: "• " + modelData.label + ": " + modelData.message; wrapMode: Text.Wrap
-                      elide: Text.ElideNone; Layout.fillWidth: true; size: 13 }
-            }
-            Txt { visible: confirm.duplicates.length > 0; color: Theme.bad; wrapMode: Text.Wrap; elide: Text.ElideNone
-                  Layout.fillWidth: true; text: "⚠ يوجد تشابه مع سجلات مؤرشفة: " + confirm.duplicates.join("، ") }
-            CheckBox {
-                id: chk
-                objectName: "confirmCheck"
-                text: "راجعتُ جميع الحقول وأؤكد صحة البيانات قبل الحفظ"
-                font.family: Theme.font
-                contentItem: Text { text: chk.text; font: chk.font; color: Theme.text; leftPadding: chk.mirrored ? 0 : chk.indicator.width + 8
-                                    rightPadding: chk.mirrored ? chk.indicator.width + 8 : 0; verticalAlignment: Text.AlignVCenter; wrapMode: Text.Wrap }
-            }
-        }
-        Modal {
-            id: migrate
-            title: "تحديث قاعدة البيانات"
-            tone: "warn"
-            iconName: "backup"
-            message: "ستُضاف أعمدة وجداول جديدة لقاعدة البيانات (منها عمود «وارد/صادر/متفرقة») دون حذف أو تعديل أي بيانات موجودة، وستُؤخذ نسخة احتياطية كاملة قبل ذلك.\nمتابعة؟"
-            acceptText: "متابعة"
-            onAccepted: rw.commit()
-        }
         Modal { id: errBox; title: "راجع الحقول"; tone: "warn"; iconName: "alert"; showReject: false }
         Modal { id: info; title: "تفاصيل الحقل"; iconName: "info"; showReject: false }
     }

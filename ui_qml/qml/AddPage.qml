@@ -19,9 +19,7 @@ PageBase {
     function startSave() {
         var r = Editor.prepareSave(form.collect())
         if (r.error) { errBox.message = r.error; errBox.open(); return }
-        confirm.rows = r.rows
-        confirm.needsMigration = r.needsMigration
-        confirm.open()
+        ap.commit()
     }
     function commit() {
         var r = Editor.commitSave(form.collect())
@@ -78,45 +76,5 @@ PageBase {
         }
     }
 
-    Modal {
-        id: confirm
-        property var rows: []
-        property bool needsMigration: false
-        title: "مراجعة بيانات الكتاب قبل الحفظ"
-        iconName: "eye"
-        acceptText: "تأكيد الحفظ"
-        rejectText: "رجوع للتعديل"
-        onAccepted: needsMigration ? migrate.open() : ap.commit()
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: rowsCol.implicitHeight + 20
-            radius: 12
-            color: Theme.surfaceAlt
-            border.color: Theme.border
-            ColumnLayout {
-                id: rowsCol
-                anchors.fill: parent
-                anchors.margins: 10
-                spacing: 6
-                Repeater {
-                    model: confirm.rows
-                    RowLayout {
-                        spacing: 12
-                        Txt { text: modelData.label; soft: true; Layout.preferredWidth: 140; size: 13 }
-                        Txt { text: modelData.value || "-"; Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone }
-                    }
-                }
-            }
-        }
-    }
-    Modal {
-        id: migrate
-        title: "تحديث قاعدة البيانات"
-        tone: "warn"
-        iconName: "backup"
-        message: "ستُضاف أعمدة وجداول جديدة لقاعدة البيانات (منها عمود «وارد/صادر/متفرقة») دون حذف أو تعديل أي بيانات موجودة، وستُؤخذ نسخة احتياطية كاملة قبل ذلك.\nمتابعة؟"
-        acceptText: "متابعة"
-        onAccepted: ap.commit()
-    }
     Modal { id: errBox; title: "تنبيه"; tone: "warn"; iconName: "alert"; showReject: false }
 }

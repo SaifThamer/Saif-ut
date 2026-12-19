@@ -221,3 +221,19 @@ def test_settings_save_merges_config(qa):
     assert cfg["default_ministry"] == "وزارة وهمية"
     assert cfg["ollama_url"] == "http://127.0.0.1:1"               # بقية الإعدادات لم تُفقد
     assert "قسم ب" in qa.reader.units["section"]                  # الجسور تحدّثت بعد الحفظ
+
+
+def test_save_has_no_confirmation_dialogs(qa):
+    """الحفظ مباشرة بعد الضغط على «حفظ»: لا نافذة تأكيد ولا نافذة تحديث القاعدة."""
+    import sqlite3
+    from PySide6.QtCore import QObject
+    w = qa.window
+    assert w.findChild(QObject, "confirmSave") is None
+    # قاعدة بلا جدول letters (حذفُه هنا في ملف اختبار مؤقت فقط) — الحفظ ينجح
+    with sqlite3.connect(qa.db.db_path) as c:
+        c.execute("DROP TABLE letters")
+    r = qa.reader
+    r.add_files([_pdf(qa.tmp)])
+    res = r.commitSave(r.form)
+    assert res["ok"], res
+    assert qa.db.count() == 1
