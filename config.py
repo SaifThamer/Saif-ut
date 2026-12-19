@@ -4,17 +4,37 @@
 import json
 import os
 
-CONFIG_FILE = "config.json"
+import paths
+
+CONFIG_FILE = paths.CONFIG_NAME
 
 DEFAULT_CONFIG = {
     "api_key": "",
     "model": "claude-sonnet-5",
+    # الاستخراج السحابي (Anthropic) معطّل ومخفي افتراضياً؛ الكود باقٍ ولا يُستدعى إلا إن فُعّل صراحة
+    "cloud_ai_enabled": False,
+    # المحرك المحلي (archive_ai) — لا يتصل بأي خادم خارجي
+    # الاستخراج السريع بالقواعد يعمل دائماً. النموذج اللغوي (أبطأ ويحتاج حزمة نموذج) تحسين اختياري.
+    "use_local_llm": False,
+    "local_model": "",            # فارغ = النموذج الافتراضي في archive_ai.pipeline
+    "own_org_names": [],          # أسماء جهتنا: لتمييز الصادر عن الوارد
+    "ollama_url": "http://127.0.0.1:11434",
+    "tesseract_cmd": "",
+    "tessdata_dir": "",
+    # محرك القراءة الضوئية: auto (قارئ ويندوز إن كان مفعّلاً للعربية، وإلا Tesseract) | tesseract | windows
+    # auto هو الافتراضي لأن قارئ ويندوز تفوّق في القياس (docs/FAST_EXTRACTION_AR.md)
+    "ocr_engine": "auto",
+    "theme": "light",             # مظهر الواجهة: light | dark
+    # الهيكل التنظيمي للقوائم المنسدلة (الجهة): تُعدَّل من الإعدادات وتُضاف إليها الأسماء الجديدة عند الحفظ
+    # فارغ = القوائم الافتراضية (archive_ai/org_units.py)
+    "org_units": {},
+    "default_ministry": "وزارة الموارد المائية",
 }
 
 
 def get_config_path():
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    return os.path.join(base_dir, CONFIG_FILE)
+    """مسار الإعدادات في مجلد بيانات المستخدم الدائم (انظر paths.py)"""
+    return paths.get_config_path()
 
 
 def load_config():

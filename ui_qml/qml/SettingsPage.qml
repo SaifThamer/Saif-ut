@@ -1,0 +1,216 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+
+PageBase {
+    id: sp
+    readonly property var d: Settings.data
+    onActiveChanged: if (active) { Settings.reload(); load() }
+    Connections { target: Settings; function onChanged() { sp.load() } }
+
+    function load() {
+        engine.currentIndex = Math.max(0, engine.indexOfValue(d.ocrEngine))
+        own.text = d.ownNames || ""
+        llm.checked = !!d.useLlm
+        localModel.text = d.localModel || ""
+        ministry.text = d.defaultMinistry || ""
+        for (var i = 0; i < levelRep.count; i++) levelRep.itemAt(i).area.text = d.levels[i].text
+        apiKey.text = d.apiKey || ""
+        aiModel.currentIndex = Math.max(0, aiModel.indexOfValue(d.model))
+    }
+    function save() {
+        var lv = {}
+        for (var i = 0; i < levelRep.count; i++) lv[d.levels[i].key] = levelRep.itemAt(i).area.text
+        Settings.save({"ocrEngine": engine.currentValue, "ownNames": own.text, "useLlm": llm.checked,
+                       "localModel": localModel.text, "levels": lv, "defaultMinistry": ministry.text,
+                       "apiKey": apiKey.text, "model": aiModel.currentValue || d.model})
+    }
+
+    component Section: Card {
+        property string heading: ""
+        property string iconName: ""
+        Layout.fillWidth: true
+        Layout.leftMargin: 32
+        Layout.rightMargin: 32
+        pad: 24
+        RowLayout {
+            spacing: 12
+            Rectangle { width: 38; height: 38; radius: 11; color: Theme.primarySoft
+                        Icon { anchors.centerIn: parent; name: iconName; tint: Theme.primary; size: 19 } }
+            Txt { text: heading; size: 17; strong: true; Layout.fillWidth: true }
+        }
+    }
+
+    ScrollView {
+        anchors.fill: parent
+        anchors.bottomMargin: 78
+        contentWidth: availableWidth
+        clip: true
+        ColumnLayout {
+            width: parent.width
+            spacing: 18
+            Item { height: 4 }
+            PageHeader {
+                Layout.fillWidth: true
+                Layout.leftMargin: 32
+                Layout.rightMargin: 32
+                title: "الإعدادات"
+                subtitle: "كل المحركات تعمل على هذا الجهاز دون إنترنت."
+            }
+
+            Section {
+                heading: "المظهر"; iconName: "sun"
+                RowLayout {
+                    spacing: 16
+                    Repeater {
+                        model: [{"key": "light", "text": "فاتح", "bg": "#F3F5F9", "side": "#0C1A31", "card": "#FFFFFF"},
+                                {"key": "dark", "text": "داكن", "bg": "#0A111E", "side": "#060C17", "card": "#111A2B"}]
+                        Rectangle {
+                            readonly property bool on: App.theme === modelData.key
+                            width: 190; height: 120; radius: 14
+                            color: Theme.surface
+                            border.width: on ? 2 : 1
+                            border.color: on ? Theme.gold : Theme.border
+                            Rectangle {
+                                anchors.fill: parent; anchors.margins: 10; anchors.bottomMargin: 36
+                                radius: 8; color: modelData.bg; clip: true
+                                Rectangle { anchors.right: parent.right; width: 34; height: parent.height; color: modelData.side }
+                                Rectangle { x: 10; y: 10; width: 90; height: 18; radius: 4; color: modelData.card }
+                                Rectangle { x: 10; y: 34; width: 120; height: 18; radius: 4; color: modelData.card }
+                            }
+                            RowLayout {
+                                anchors.bottom: parent.bottom; anchors.bottomMargin: 8
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                Icon { name: parent.parent.on ? "check" : ""; tint: Theme.gold; size: 16; visible: parent.parent.on }
+                                Txt { text: modelData.text; strong: parent.parent.on }
+                            }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                        onClicked: App.setTheme(modelData.key) }
+                        }
+                    }
+                }
+            }
+
+            Section {
+                heading: "الهيكل التنظيمي — قوائم حقل الجهة"; iconName: "building"
+                Txt { text: "اسم في كل سطر. تُضاف الأسماء الجديدة تلقائياً عند حفظ أي كتاب، ويختار البرنامج الاسم الأقرب لما قرأه من الكتاب."
+                      soft: true; size: 13; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true }
+                RowLayout {
+                    spacing: 12
+                    Repeater {
+                        id: levelRep
+                        model: sp.d.levels || []
+                        ColumnLayout {
+                            property alias area: ar
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            spacing: 6
+                            Txt { text: modelData.title; strong: true; size: 13 }
+                            Area { id: ar; Layout.fillWidth: true; implicitHeight: 140 }
+                        }
+                    }
+                }
+                RowLayout {
+                    spacing: 12
+                    Txt { text: "الوزارة الافتراضية للكتب الواردة"; Layout.preferredWidth: 230 }
+                    Field { id: ministry; Layout.fillWidth: true }
+                }
+            }
+
+            Section {
+                heading: "محرّك القراءة الضوئية (OCR)"; iconName: "scan"
+                RowLayout {
+                    spacing: 12
+                    Txt { text: "المحرّك"; Layout.preferredWidth: 80 }
+                    Select { id: engine; Layout.fillWidth: true; textRole: "text"; valueRole: "key"
+                             model: sp.d.ocrEngines || [] }
+                    Btn { text: "مقارنة المحرّكين على كتاب…"; iconName: "compare"
+                          onClicked: { Settings.resetCompare(); compareWin.show() } }
+                }
+                RowLayout {
+                    spacing: 10
+                    Rectangle { width: 10; height: 10; radius: 5; color: Settings.winStatus.ok ? Theme.ok : Theme.empty }
+                    Txt { text: Settings.winStatus.text || ""; soft: !Settings.winStatus.ok; color: Settings.winStatus.ok ? Theme.ok : Theme.muted
+                          wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true; size: 13 }
+                    Btn { visible: !!Settings.winStatus.canEnable; compact: true; text: "تفعيل قارئ ويندوز للعربية…"
+                          onClicked: enableWin.open() }
+                    Btn { visible: !!Settings.winStatus.canEnable; compact: true; kind: "ghost"; text: "تحديث الحالة"
+                          iconName: "refresh"; onClicked: Settings.refreshWin() }
+                }
+                Txt { text: "ملفات PDF التي تحتوي طبقة نص تُقرأ مباشرة دون OCR. قارئ ويندوز مدمج في النظام ومجاني، ويحتاج تفعيل حزمة العربية مرة واحدة."
+                      soft: true; size: 12.5; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true }
+            }
+
+            Section {
+                heading: "استخراج الحقول"; iconName: "cpu"
+                RowLayout {
+                    spacing: 12
+                    Txt { text: "أسماء جهتنا\n(سطر لكل اسم)"; Layout.preferredWidth: 140; Layout.alignment: Qt.AlignTop
+                          elide: Text.ElideNone }
+                    Area { id: own; Layout.fillWidth: true; implicitHeight: 96
+                           placeholderText: "مثال:\nوزارة التخطيط\nدائرة الشؤون الإدارية" }
+                }
+                Toggle { id: llm; Layout.fillWidth: true
+                         text: "تحسين الاستخراج بنموذج لغوي محلي (اختياري، أبطأ: ~30–60 ثانية للكتاب، ويحتاج تثبيت حزمة نموذج)" }
+                RowLayout {
+                    spacing: 12
+                    Txt { text: "النموذج اللغوي المحلي"; Layout.preferredWidth: 140 }
+                    Field { id: localModel; Layout.fillWidth: true; placeholderText: "افتراضي: " + (sp.d.defaultModel || "") }
+                }
+                RowLayout {
+                    spacing: 12
+                    Btn { text: "تثبيت حزمة نموذج من مجلد…"; iconName: "folder"; enabled: !Settings.packStatus.busy
+                          onClicked: Settings.installPack() }
+                    BusyIndicator { visible: !!Settings.packStatus.busy; running: visible; implicitWidth: 28; implicitHeight: 28 }
+                    Txt { text: Settings.packStatus.text || ""; soft: true; size: 12.5; Layout.fillWidth: true
+                          wrapMode: Text.Wrap; elide: Text.ElideNone }
+                }
+                Txt { text: "الاستخراج السريع بالقواعد يعمل دائماً فوراً ودون أي تنزيل. تُستخدم أسماء جهتنا لتمييز الكتاب الصادر عن الوارد. النموذج الاختياري يعمل عبر Ollama على هذا الجهاز فقط (127.0.0.1)، ولا يُرسل أي نص أو ملف إلى الإنترنت."
+                      soft: true; size: 12.5; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true }
+            }
+
+            Section {
+                visible: !!sp.d.cloudEnabled
+                heading: "الاستخراج السحابي (يُرسل الملف إلى خوادم خارجية)"; iconName: "alert"
+                RowLayout {
+                    spacing: 12
+                    Txt { text: "مفتاح API"; Layout.preferredWidth: 100 }
+                    Field { id: apiKey; Layout.fillWidth: true; echoMode: show.checked ? TextInput.Normal : TextInput.Password }
+                    Toggle { id: show; text: "إظهار" }
+                }
+                RowLayout {
+                    spacing: 12
+                    Txt { text: "النموذج"; Layout.preferredWidth: 100 }
+                    Select { id: aiModel; Layout.fillWidth: true; textRole: "text"; valueRole: "key"; model: sp.d.aiModels || [] }
+                }
+            }
+            Item { height: 12 }
+        }
+    }
+
+    Rectangle {                                    // شريط الحفظ الثابت
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: 78
+        color: Theme.surface
+        Rectangle { width: parent.width; height: 1; color: Theme.border }
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 32
+            anchors.rightMargin: 32
+            Txt { text: "تُحفظ الإعدادات في مجلد بيانات البرنامج على هذا الجهاز."; soft: true; size: 12.5; Layout.fillWidth: true }
+            Btn { objectName: "settingsSave"; kind: "primary"; text: "حفظ الإعدادات"; iconName: "check"; onClicked: sp.save() }
+        }
+    }
+
+    Modal {
+        id: enableWin
+        title: "تفعيل قارئ ويندوز للعربية"
+        iconName: "shield"
+        message: "سيطلب ويندوز صلاحية المسؤول، ثم يُنزّل حزمة القراءة الضوئية العربية من تحديثات ويندوز (Microsoft) مرة واحدة — قد يستغرق ذلك عدة دقائق.\nلا يُرسل أي كتاب أو نص من البرنامج؛ بعد التفعيل تعمل القراءة دون إنترنت.\nعند انتهاء النافذة السوداء اضغط «تحديث الحالة». متابعة؟"
+        acceptText: "متابعة"
+        onAccepted: Settings.enableWindowsOcr()
+    }
+    CompareWindow { id: compareWin }
+}

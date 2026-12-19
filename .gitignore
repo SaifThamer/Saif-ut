@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+archive.db
+config.json
+build/
+dist/
+*.spec
+installer_output/
+samples_synthetic/
+*.traineddata
+*_infer/
+ui/_version.py
