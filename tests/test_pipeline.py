@@ -7,7 +7,7 @@ import pytest
 from archive_ai import pipeline
 from archive_ai.extract import ExtractionOutcome
 from archive_ai.validate import ExistingRecord
-from conftest import NASKH, html_page
+from conftest import ARABIC_FONT as NASKH, html_page
 
 pytestmark = pytest.mark.skipif(NASKH is None, reason="خط عربي غير متوفر")
 

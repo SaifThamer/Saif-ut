@@ -7,7 +7,7 @@ import pytest
 from archive_ai.pdf_text import assess_text_layer, extract_page_text, image_coverage
 from conftest import AMIRI, NASKH, html_page
 
-needs_naskh = pytest.mark.skipif(not os.path.exists(NASKH), reason="خط Noto Naskh غير مثبت")
+needs_naskh = pytest.mark.skipif(not (NASKH and os.path.exists(NASKH)), reason="خط Noto Naskh غير مثبت")
 
 
 def _rtl(lines):
@@ -70,7 +70,7 @@ def test_english_page_left_to_right():
     assert lines == ["Ref. No.: HR/2026/118 Date: 12 April 2026", "Subject: Nomination of staff"]
 
 
-@pytest.mark.skipif(not os.path.exists(AMIRI), reason="خط Amiri غير مثبت")
+@pytest.mark.skipif(not (AMIRI and os.path.exists(AMIRI)), reason="خط Amiri غير مثبت")
 def test_broken_text_layer_is_rejected():
     doc = pymupdf.open()
     page = html_page(doc, _rtl(["وزارة الماليّة العدد: ١٢٣/٤ التاريخ ١٥/٣/٢٠٢٦ الموضوع: طلب تخصيص"]),

@@ -494,13 +494,26 @@ class ArchivePage(QWidget):
         sender_type = self.filter_sender_type.currentText()
         if sender_type == "الكل":
             sender_type = ""
-        rows = self.db.search(
-            keyword=self.keyword_edit.text().strip(),
+        keyword = self.keyword_edit.text().strip()
+        filters = dict(
             sender_type=sender_type,
             date_from=self.date_from.date().toString("yyyy-MM-dd"),
             date_to=self.date_to.date().toString("yyyy-MM-dd"),
             letter_number=self.filter_number.text().strip(),
         )
+        rows = self.db.search(keyword=keyword, **filters)
+        # إضافة: البحث في النص الكامل المُطبَّع للكتب المقروءة (إن رُحّلت القاعدة)
+        if keyword:
+            try:
+                from archive_ai import store
+                if store.schema_version(self.db.db_path) >= store.SCHEMA_VERSION:
+                    fts_ids = set(store.full_text_search(self.db.db_path, keyword))
+                    seen = {r["id"] for r in rows}
+                    extra = [r for r in self.db.search(**filters)
+                             if r["id"] in fts_ids and r["id"] not in seen]
+                    rows = sorted(list(rows) + extra, key=lambda r: -r["id"])
+            except Exception:
+                pass                      # البحث الأساسي يبقى يعمل
         self._fill_table(rows)
 
     def _get_selected_id(self):

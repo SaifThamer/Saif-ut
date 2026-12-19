@@ -53,7 +53,8 @@ def main():
     ap.add_argument("--out")
     a = ap.parse_args()
     results = [json.load(open(p, encoding="utf-8"))
-               for p in sorted(glob.glob(os.path.join(a.results_dir, "llm_*.json")))]
+               for p in sorted(glob.glob(os.path.join(a.results_dir, "llm_*.json")))
+               if not p.endswith("llm_cases_cache.json")]
     parts = [table(results, None, "كل الحالات")]
     for g in ["نصوص اصطناعية متنوعة", "طبقة نص PDF", "مخرجات OCR (عينات ممسوحة)"]:
         parts.append(table(results, lambda r, g=g: _group(r["source"]) == g, g))

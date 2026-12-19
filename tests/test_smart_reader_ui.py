@@ -7,7 +7,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 QtWidgets = pytest.importorskip("PyQt5.QtWidgets")
 
-from conftest import NASKH  # noqa: E402
+from conftest import ARABIC_FONT as NASKH  # noqa: E402
 
 pytestmark = pytest.mark.skipif(NASKH is None, reason="خط عربي غير متوفر")
 
@@ -81,3 +81,23 @@ def test_confirm_dialog_requires_checkbox(app_env):
     assert not d.ok_btn.isEnabled()
     d.check.setChecked(True)
     assert d.ok_btn.isEnabled()
+
+
+def test_archive_search_uses_full_text(app_env, monkeypatch):
+    app, w, tmp = app_env
+    from archive_ai import pipeline
+    from ui import smart_reader_page as srp
+    page = w.smart_page
+    res = pipeline.analyze(_pdf(tmp), page.settings(), [])
+    page._on_done(res)
+    page.e_subject.setText("موضوع مختصر")
+    monkeypatch.setattr(srp.ConfirmReviewDialog, "exec_", lambda self: QtWidgets.QDialog.Accepted)
+    monkeypatch.setattr(srp.QMessageBox, "question", lambda *a, **k: srp.QMessageBox.Yes)
+    monkeypatch.setattr(srp.QMessageBox, "information", lambda *a, **k: None)
+    page.save()
+    ap = w.archive_page
+    ap.date_from.setDate(ap.date_from.minimumDate())
+    ap.date_to.setDate(ap.date_to.maximumDate())
+    ap.keyword_edit.setText("المبانى")          # موجودة في نص الكتاب فقط، وبألف مقصورة
+    ap.do_search()
+    assert ap.table.rowCount() == 1
