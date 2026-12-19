@@ -18,7 +18,6 @@ import os
 import shutil
 import subprocess
 import sys
-import time
 import urllib.request
 import zipfile
 
@@ -73,26 +72,28 @@ def main():
     inst = fetch(t["url"], t["sha256"], a.cache)
     tess_dir = os.path.join(dist, "tesseract")
     if not a.skip_tesseract_install:
-        if os.name != "nt":
-            sys.exit("تثبيت Tesseract الصامت يتطلب ويندوز")
-        # مثبت NSIS: نثبت في مسار ASCII مؤقت (المسار العربي/المسافات تُفشل /D)، ثم ننسخ
-        tmp_dir = os.path.join(os.path.abspath(a.cache), "tesseract_install")
+        # نستخرج ملفات مثبت NSIS بـ 7-Zip بدل تشغيله (لا تعديل للنظام ولا مسارات افتراضية)،
+        # ثم نأخذ tesseract.exe ومكتباته اللازمة فقط (القائمة في MANIFEST).
+        seven = shutil.which("7z") or r"C:\Program Files\7-Zip\7z.exe"
+        if not os.path.exists(seven) and not shutil.which("7z"):
+            sys.exit("7-Zip غير موجود")
+        tmp_dir = os.path.join(os.path.abspath(a.cache), "tesseract_extract")
         shutil.rmtree(tmp_dir, ignore_errors=True)
-        subprocess.run([inst, "/S", f"/D={tmp_dir}"], check=True)
-        exe = os.path.join(tmp_dir, "tesseract.exe")
-        for _ in range(240):                      # قد يعيد المثبت تشغيل نفسه ويعود فوراً
-            if os.path.exists(exe) and os.path.exists(os.path.join(tmp_dir, "tessdata")):
-                break
-            time.sleep(0.5)
-        else:
-            for dp, _, fs in os.walk(os.path.dirname(tmp_dir)):
-                print(dp, fs[:10])
-            sys.exit("لم يُعثر على tesseract.exe بعد التثبيت الصامت")
-        time.sleep(3)                             # انتظار انتهاء النسخ
+        subprocess.run([seven, "x", "-y", f"-o{tmp_dir}", inst], check=True,
+                       stdout=subprocess.DEVNULL)
         shutil.rmtree(tess_dir, ignore_errors=True)
-        shutil.copytree(tmp_dir, tess_dir, ignore=shutil.ignore_patterns(
-            "*.traineddata", "tesseract-uninstall.exe", "*.html", "doc"))
-        print("✔ Tesseract →", tess_dir, flush=True)
+        for rel in t["keep_files"]:
+            src = os.path.join(tmp_dir, *rel.split("/"))
+            if not os.path.exists(src):
+                sys.exit(f"ملف Tesseract متوقع غير موجود: {rel}")
+            dst = os.path.join(tess_dir, *rel.split("/"))
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copyfile(src, dst)
+        for rel in t.get("keep_dirs", []):
+            shutil.copytree(os.path.join(tmp_dir, *rel.split("/")),
+                            os.path.join(tess_dir, *rel.split("/")))
+        size = sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(tess_dir) for f in fs)
+        print(f"✔ Tesseract → {tess_dir} ({size / 1e6:.0f} MB)", flush=True)
 
     # 3) Ollama
     o = win["ollama"]
