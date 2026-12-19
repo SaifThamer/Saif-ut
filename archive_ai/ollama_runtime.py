@@ -38,7 +38,7 @@ def server_env(port=DEFAULT_PORT, models=None):
     env = dict(os.environ)
     env.update({
         "OLLAMA_HOST": f"127.0.0.1:{port}",
-        "OLLAMA_MODELS": models or models_dir(),
+        "OLLAMA_MODELS": os.path.abspath(models or models_dir()),   # Ollama يرفض المسار النسبي
         "OLLAMA_NO_CLOUD": "1",
         "OLLAMA_NOPRUNE": "1",           # لا يحذف ملفات النماذج عند البدء
         "OLLAMA_KEEP_ALIVE": "10m",
@@ -54,7 +54,7 @@ class OllamaRuntime:
     def __init__(self, base_dir, port=DEFAULT_PORT, models=None):
         self.base_dir = base_dir
         self.port = port
-        self.models = models or models_dir()
+        self.models = os.path.abspath(models or models_dir())
         self.proc = None
         self.client = OllamaClient(f"http://127.0.0.1:{port}")
 

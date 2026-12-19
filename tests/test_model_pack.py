@@ -82,6 +82,7 @@ def test_server_env_is_local_only(monkeypatch, tmp_path):
     env = rt.server_env(11500, str(tmp_path))
     assert env["OLLAMA_HOST"] == "127.0.0.1:11500" and env["OLLAMA_NO_CLOUD"] == "1"
     assert env["OLLAMA_MODELS"] == str(tmp_path) and "HTTPS_PROXY" not in env
+    assert os.path.isabs(rt.server_env(1, "rel/models")["OLLAMA_MODELS"])
 
 
 def test_runtime_missing_binary(tmp_path, monkeypatch):
