@@ -2,6 +2,13 @@ name: مقارنة محركي القراءة الضوئية (Tesseract مقاب�
 
 on:
   workflow_dispatch:
+  push:
+    branches: [ "claude/offline-ai-engine" ]
+    paths:
+      - "archive_ai/**"
+      - "tools/eval_fields.py"
+      - "tools/make_layout_replica.py"
+      - ".github/workflows/ocr-engine-eval.yml"
 
 permissions:
   contents: read
