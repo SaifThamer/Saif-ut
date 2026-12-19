@@ -120,6 +120,37 @@ def run(out_path):
                 "new_id": lid, "fts": store.has_fts(db.db_path)}
     _check(report, "database", database)
 
+    def ui():
+        # الواجهة كاملة دون شاشة: تكشف نقص ملحقات Qt أو الخط المرفق في النسخة المبنية
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        os.environ["ARCHIVE_APP_NO_OLLAMA_AUTOSTART"] = "1"
+        from PySide6 import __version__ as pyside_version
+        from PySide6.QtWidgets import QApplication
+        from ui import theme
+        from ui.main_window import MainWindow
+        app = QApplication.instance() or QApplication([])
+        theme.setup_app(app, "light")
+        w = MainWindow()
+        pages = list(w.pages)
+        for k in pages:
+            w.switch_page(k)
+        w.toggle_theme()
+        w.toggle_theme()
+        font = app.font().family()
+        w.close()
+        if font != theme.FONT_FAMILY:
+            raise RuntimeError(f"الخط العربي المرفق لم يُحمّل (الخط الحالي: {font})")
+        return {"pyside6": pyside_version, "pages": pages, "font": font}
+    _check(report, "ui", ui)
+
+    def windows_ocr():
+        # معلومة فقط (ليست شرطاً): قارئ ويندوز يحتاج تفعيل حزمة العربية على الجهاز
+        if os.name != "nt":
+            return {"available": False, "reason": "not windows"}
+        from archive_ai.win_ocr import WindowsOcrEngine, available_languages
+        return {"available": WindowsOcrEngine().is_available(), "languages": available_languages()}
+    _check(report, "windows_ocr", windows_ocr)
+
     report["ok"] = all(v.get("ok") for k, v in report.items() if isinstance(v, dict))
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(report, f, ensure_ascii=False, indent=2)

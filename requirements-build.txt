@@ -1,3 +1,3 @@
 # أدوات البناء — الإصدارات التي بُني بها واختُبر الفحص الذاتي (onedir)
 pyinstaller==6.22.3
-PyQt5==5.15.11
+PySide6-Essentials==6.10.3    # LGPL-3.0 (Qt for Python) — يُربط ديناميكياً

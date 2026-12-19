@@ -18,9 +18,9 @@ import os
 import re
 import threading
 
-from PyQt5.QtCore import QDate, QRectF, Qt, QThread, pyqtSignal
-from PyQt5.QtGui import QColor, QImage, QPainter, QPen, QPixmap
-from PyQt5.QtWidgets import (
+from PySide6.QtCore import QRectF, Qt, QThread, Signal
+from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
+from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame, QGridLayout,
     QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
     QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox, QSplitter,
@@ -30,6 +30,8 @@ from PyQt5.QtWidgets import (
 from archive_ai import pipeline, store
 from archive_ai.dates import parse_date
 from archive_ai.schema import KIND_LABELS_AR, PRIORITY_LABELS_AR
+from ui import theme
+from ui.widgets import DropZone, PageHeader, card, dropped_file, page_layout
 
 FILE_FILTER = "مستندات (*.pdf *.jpg *.jpeg *.png *.tif *.tiff)"
 MATCH_LABELS = {"exact": "مطابق حرفياً", "normalized": "مطابق بعد التطبيع",
@@ -39,10 +41,9 @@ STAGE_LABELS = {"hash": "البصمة", "read": "القراءة", "llm": "الا
                 "done": "اكتمل"}
 SEVERE = {"not_in_text", "bad_date", "future_date", "unreadable_chars", "same_sender_recipient"}
 
-STATUS_STYLE = {
-    "ok": ("✔", "#1E7B45"), "warn": ("⚠", "#B86E00"), "bad": ("✖", "#B3332A"),
-    "empty": ("—", "#8A94A6"), "inferred": ("ⓘ", "#2B6CB0"),
-}
+# رمز كل حالة ومفتاح لونها في الوضع الحالي (فاتح/داكن)
+STATUS_STYLE = {"ok": ("✔", "ok"), "warn": ("⚠", "warn"), "bad": ("✖", "bad"),
+                "empty": ("—", "empty"), "inferred": ("ⓘ", "info")}
 
 
 # ======================================================================
@@ -59,9 +60,9 @@ def _sender_type(sender, types):
 
 
 class AnalyzeWorker(QThread):
-    progress = pyqtSignal(str, int, int, str)
-    finished_ok = pyqtSignal(object)
-    failed = pyqtSignal(str)
+    progress = Signal(str, int, int, str)
+    finished_ok = Signal(object)
+    failed = Signal(str)
 
     def __init__(self, path, settings, existing):
         super().__init__()
@@ -91,6 +92,7 @@ class PagePreview(QWidget):
         self.frames = {}              # page_no → (w, h) إطار إحداثيات الأسطر
         self.highlight = None         # (page_no, bbox)
         self._cache = {}
+        self.setObjectName("TabPage")
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
         row = QHBoxLayout()
@@ -181,8 +183,10 @@ class PagePreview(QWidget):
             x0, y0, x1, y1 = self.highlight[1]
             sx, sy = pm.width() / fw, pm.height() / fh
             p = QPainter(pm)
-            p.setPen(QPen(QColor("#C9A24B"), 3))
-            p.setBrush(QColor(201, 162, 75, 60))
+            accent = QColor(theme.color("accent"))
+            p.setPen(QPen(accent, 3))
+            accent.setAlpha(60)
+            p.setBrush(accent)
             p.drawRect(QRectF(x0 * sx - 4, y0 * sy - 3, (x1 - x0) * sx + 8, (y1 - y0) * sy + 6))
             p.end()
             self.scroll.ensureVisible(int(x0 * sx), int(y0 * sy), 50, 120)
@@ -204,15 +208,15 @@ class FieldRow:
         self.status.setCursor(Qt.PointingHandCursor)
         self.status.clicked.connect(self.show_details)
         self.suggest_btn = QPushButton("")
-        self.suggest_btn.setObjectName("SecondaryBtn")
+        self.suggest_btn.setObjectName("LinkBtn")
         self.suggest_btn.setVisible(False)
         self.suggest_btn.clicked.connect(self.apply_suggestion)
         self.set_status("empty", "")
 
     def set_status(self, kind, tip):
-        sym, color = STATUS_STYLE[kind]
+        sym, color_key = STATUS_STYLE[kind]
         self.status.setText(sym)
-        self.status.setStyleSheet(f"color:{color}; font-size:18px; font-weight:bold;"
+        self.status.setStyleSheet(f"color:{theme.color(color_key)}; font-size:18px; font-weight:bold;"
                                   "background:transparent; border:none;")
         self.status.setToolTip(tip)
         self.kind = kind
@@ -270,7 +274,7 @@ class ConfirmReviewDialog(QDialog):
         lay = QVBoxLayout(self)
         if pending:
             t = QLabel("الحقول التالية ما زالت عليها ملاحظات:")
-            t.setStyleSheet("font-weight:bold; color:#B86E00;")
+            t.setStyleSheet(f"font-weight:bold; color:{theme.color('warn')};")
             lay.addWidget(t)
             lst = QListWidget()
             for name, msg in pending:
@@ -281,7 +285,7 @@ class ConfirmReviewDialog(QDialog):
             d = QLabel("⚠ يوجد تشابه مع سجلات مؤرشفة: " +
                        "، ".join(f"#{m.record_id} ({m.message})" for m in duplicates))
             d.setWordWrap(True)
-            d.setStyleSheet("color:#B3332A;")
+            d.setStyleSheet(f"color:{theme.color('bad')};")
             lay.addWidget(d)
         self.check = QCheckBox("راجعتُ جميع الحقول وأؤكد صحة البيانات قبل الحفظ")
         lay.addWidget(self.check)
@@ -311,57 +315,55 @@ class SmartReaderPage(QWidget):
 
     # ------------------------------------------------------------ البناء
     def _build_ui(self):
-        root = QVBoxLayout(self)
-        root.setContentsMargins(24, 16, 24, 16)
-        root.setSpacing(6)
+        self.setAcceptDrops(True)                 # إفلات ملف في أي مكان من الصفحة
+        root = page_layout(self)
+        self.engine_label = QLabel("")
+        self.engine_label.setObjectName("Badge")
+        root.addWidget(PageHeader(
+            "القراءة الذكية للكتب",
+            "يقرأ الكتاب ويستخرج بياناته على هذا الجهاز فقط — لا يُرسل أي ملف أو نص إلى الإنترنت. "
+            "راجع الحقول ثم احفظ.", right=self.engine_label))
 
-        title = QLabel("القراءة الذكية للكتب")
-        title.setObjectName("PageTitle")
-        root.addWidget(title)
-        sub = QLabel("قراءة الكتاب واستخراج بياناته على هذا الجهاز فقط — لا يُرسل أي ملف أو نص "
-                     "إلى الإنترنت. راجع الحقول ثم احفظ.")
-        sub.setObjectName("PageSubtitle")
-        sub.setWordWrap(True)
-        root.addWidget(sub)
-
-        # شريط الأوامر
-        bar = QFrame()
-        bar.setObjectName("Card")
-        bl = QHBoxLayout(bar)
-        bl.setContentsMargins(16, 10, 16, 10)
+        # شريط الأوامر: منطقة إفلات مدمجة + الأزرار + التقدم
+        bar, bl = card(QHBoxLayout, (14, 10, 14, 10))
+        self.drop = DropZone("اسحب الكتاب هنا أو انقر للاختيار",
+                             "PDF أو صورة — يُقرأ محلياً", compact=True)
+        self.drop.file_dropped.connect(self.analyze)
+        self.drop.clicked.connect(self.choose_file)
+        bl.addWidget(self.drop, 1)
+        col = QVBoxLayout()
+        col.setSpacing(6)
+        btn_row = QHBoxLayout()
         self.open_btn = QPushButton("اختيار ملف وقراءته")
-        self.open_btn.setObjectName("GoldBtn")
+        self.open_btn.setObjectName("PrimaryBtn")
         self.open_btn.clicked.connect(self.choose_file)
-        bl.addWidget(self.open_btn)
+        btn_row.addWidget(self.open_btn)
         self.cancel_btn = QPushButton("إلغاء")
-        self.cancel_btn.setObjectName("SecondaryBtn")
         self.cancel_btn.setEnabled(False)
         self.cancel_btn.clicked.connect(self.cancel)
-        bl.addWidget(self.cancel_btn)
+        btn_row.addWidget(self.cancel_btn)
+        col.addLayout(btn_row)
         self.file_label = QLabel("لم يُختر ملف")
-        self.file_label.setStyleSheet("color:#6B7A99;")
-        bl.addWidget(self.file_label, 1)
+        self.file_label.setObjectName("Muted")
+        col.addWidget(self.file_label)
         self.progress = QProgressBar()
-        self.progress.setMaximumWidth(260)
+        self.progress.setMinimumWidth(240)
         self.progress.setTextVisible(True)
         self.progress.setVisible(False)
-        bl.addWidget(self.progress)
-        self.engine_label = QLabel("")
-        bl.addWidget(self.engine_label)
+        col.addWidget(self.progress)
+        bl.addLayout(col)
         root.addWidget(bar)
 
         split = QSplitter(Qt.Horizontal)
         split.setChildrenCollapsible(False)
 
         # ----- الحقول (يمين)
-        form_card = QFrame()
-        form_card.setObjectName("Card")
-        fl = QVBoxLayout(form_card)
-        fl.setContentsMargins(16, 12, 16, 12)
+        form_card, fl = card(QVBoxLayout, (16, 12, 16, 12))
         self.summary_label = QLabel("")
         self.summary_label.setWordWrap(True)
         fl.addWidget(self.summary_label)
         grid_host = QWidget()
+        grid_host.setObjectName("Plain")
         grid = QGridLayout(grid_host)
         grid.setSpacing(6)
         grid.setContentsMargins(0, 0, 0, 0)
@@ -370,7 +372,7 @@ class SmartReaderPage(QWidget):
         self.e_date = QLineEdit()
         self.e_date.setPlaceholderText("yyyy-mm-dd")
         self.e_date_note = QLabel("")
-        self.e_date_note.setStyleSheet("color:#6B7A99; font-size:12px;")
+        self.e_date_note.setObjectName("Muted")
         self.e_sender_type = QComboBox()
         self.e_sender_type.setEditable(True)
         self.e_sender_type.addItems([""] + list(self.sender_types))
@@ -445,10 +447,9 @@ class SmartReaderPage(QWidget):
         btns = QHBoxLayout()
         btns.addStretch()
         self.clear_btn = QPushButton("تفريغ")
-        self.clear_btn.setObjectName("SecondaryBtn")
         self.clear_btn.clicked.connect(self.clear)
         self.save_btn = QPushButton("مراجعة وحفظ في الأرشيف")
-        self.save_btn.setObjectName("GoldBtn")
+        self.save_btn.setObjectName("PrimaryBtn")
         self.save_btn.setEnabled(False)
         self.save_btn.clicked.connect(self.save)
         btns.addWidget(self.clear_btn)
@@ -473,10 +474,20 @@ class SmartReaderPage(QWidget):
                 llm_ok = False
             parts.append((f"النموذج {s.model}", llm_ok))
         self.engine_label.setText("&nbsp;&nbsp;".join(
-            f"<span style='color:{'#1E7B45' if ok else '#B3332A'}; font-size:16px'>●</span> {n}"
+            f"<span style='color:{theme.color('ok' if ok else 'bad')}; font-size:15px'>●</span> {n}"
             for n, ok in parts))
         self.engine_label.setToolTip("الحالة الحالية للمحركات المحلية. الاستخراج السريع بالقواعد يعمل "
                                      "دائماً؛ النموذج اللغوي تحسين اختياري من الإعدادات.")
+
+    def dragEnterEvent(self, e):
+        if dropped_file(e.mimeData()) and not (self.worker and self.worker.isRunning()):
+            e.acceptProposedAction()
+
+    def dropEvent(self, e):
+        p = dropped_file(e.mimeData())
+        if p:
+            e.acceptProposedAction()
+            self.analyze(p)
 
     def showEvent(self, e):
         super().showEvent(e)
@@ -575,9 +586,9 @@ class SmartReaderPage(QWidget):
         n = rv.review_count
         self.summary_label.setText(
             f"<b>{doc.page_count} صفحة</b> — {'، '.join(methods)}{conf}{model}<br>"
-            + (f"<span style='color:#B86E00'>{n} حقل يحتاج مراجعة</span>" if n else
-               "<span style='color:#1E7B45'>لا توجد ملاحظات على الحقول</span>")
-            + (f" — <span style='color:#B3332A'>تشابه مع {len(rv.duplicates)} سجل مؤرشف</span>"
+            + (f"<span style='color:{theme.color('warn')}'>{n} حقل يحتاج مراجعة</span>" if n else
+               f"<span style='color:{theme.color('ok')}'>لا توجد ملاحظات على الحقول</span>")
+            + (f" — <span style='color:{theme.color('bad')}'>تشابه مع {len(rv.duplicates)} سجل مؤرشف</span>"
                if rv.duplicates else ""))
         self.save_btn.setEnabled(True)
         if rv.duplicates and rv.duplicates[0].kind == "same_file":
@@ -588,7 +599,7 @@ class SmartReaderPage(QWidget):
         rv = self.result.review
         for m in rv.duplicates:
             it = QListWidgetItem(f"⚠ تكرار محتمل — سجل #{m.record_id}: {m.message}")
-            it.setForeground(QColor("#B3332A"))
+            it.setForeground(QColor(theme.color("bad")))
             self.details.addItem(it)
         for w in rv.warnings:
             self.details.addItem(QListWidgetItem("• " + w))
@@ -650,7 +661,7 @@ class SmartReaderPage(QWidget):
         pending = [(row.label.text(), row.review.messages[0]) for row in self.rows.values()
                    if row.review and row.review.flags and row.kind in ("warn", "bad")]
         dlg = ConfirmReviewDialog(pending, self.result.review.duplicates, self)
-        if dlg.exec_() != QDialog.Accepted:
+        if dlg.exec() != QDialog.Accepted:
             return
         db_path = self.db.db_path
         try:

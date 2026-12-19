@@ -32,7 +32,7 @@ jobs:
 
       - name: تثبيت المتطلبات (إصدارات مثبتة)
         run: |
-          pip install -r requirements.txt -r requirements-ai.txt -r requirements-build.txt
+          pip install -r requirements.txt -r requirements-ai.txt -r requirements-build.txt -r requirements-win.txt
 
       - name: الاختبارات
         run: python -m pytest -q tests
@@ -45,8 +45,11 @@ jobs:
 
       - name: بناء البرنامج (مجلد واحد onedir)
         run: |
+          "VERSION = `"2.1.${{ github.run_number }}`"" | Out-File -Encoding utf8 ui/_version.py
           pyinstaller --noconfirm --onedir --windowed --name "$env:APP_NAME" `
-            --exclude-module paddle --exclude-module paddleocr --exclude-module pytest main.py
+            --add-data "ui/fonts;ui/fonts" --collect-submodules winrt `
+            --exclude-module PyQt5 --exclude-module paddle --exclude-module paddleocr `
+            --exclude-module pytest main.py
 
       - name: إرفاق Tesseract و tessdata و Ollama (مع التحقق من البصمات)
         run: python tools/fetch_windows_runtime.py --dist "dist/$env:APP_NAME" --cache build/cache
@@ -83,7 +86,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $ver = "2.0.${{ github.run_number }}"
+          $ver = "2.1.${{ github.run_number }}"
           New-Item -ItemType Directory -Force release | Out-Null
           $setup = Get-ChildItem installer_output\*.exe | Select-Object -First 1
           Copy-Item $setup.FullName "release\ArchiveApp-Setup-$ver.exe"
@@ -96,7 +99,9 @@ jobs:
           التثبيت: نزّل ArchiveApp-Setup-$ver.exe وشغّله على ويندوز 10/11 (64-bit). لا يحتاج صلاحيات المسؤول ولا إنترنت.
           إن ظهر تحذير Windows SmartScreen: More info ثم Run anyway (الملف غير موقّع رقمياً).
 
-          النموذج اللغوي غير مضمّن (عدة GB): بدونه يُستخرج رقم الكتاب وتاريخه فقط. راجع docs/USER_GUIDE_AR.md.
+          واجهة جديدة (PySide6): صفحة رئيسية، سحب وإفلات، وضع فاتح/داكن، وخط عربي مرفق.
+          محرّكا قراءة: Tesseract المرفق، وقارئ ويندوز المدمج (يُفعَّل من الإعدادات بعد إضافة حزمة العربية في ويندوز).
+          الاستخراج السريع بالقواعد يعمل دون أي تنزيل؛ النموذج اللغوي المحلي اختياري. راجع docs/USER_GUIDE_AR.md.
           بصمة الملف SHA-256: $hash
           تم بناؤه واجتاز الفحص الذاتي آلياً على Windows (selftest-report.json).
           "@
