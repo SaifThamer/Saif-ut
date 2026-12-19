@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 
 import config as app_config
 from archive_ai import model_pack, ollama_runtime
+from archive_ai import org_units as ou
 from archive_ai import pipeline as ai_pipeline
 from archive_ai.schema import KIND_LABELS_AR, PRIORITY_LABELS_AR
 from ui import theme
@@ -256,6 +257,28 @@ class SettingsPage(QWidget):
         self.theme_group.idToggled.connect(self._theme_toggled)
         root.addWidget(a)
 
+        # ----- الهيكل التنظيمي (قوائم حقل «الجهة» المنسدلة)
+        u, ul = card(QGridLayout)
+        ul.addWidget(label("الهيكل التنظيمي — قوائم حقل الجهة", "SectionTitle"), 0, 0, 1, 5)
+        ul.addWidget(label("اسم في كل سطر. تُضاف الأسماء الجديدة تلقائياً عند حفظ أي كتاب، ويختار "
+                           "البرنامج الاسم الأقرب لما قرأه من الكتاب.", "Muted", wrap=True),
+                     1, 0, 1, 5)
+        self.unit_edits = {}
+        for i, (key, title, _word) in enumerate(ou.LEVELS):
+            ul.addWidget(label(title, None), 2, i)
+            ed = QTextEdit()
+            ed.setAcceptRichText(False)
+            ed.setFixedHeight(120)
+            self.unit_edits[key] = ed
+            ul.addWidget(ed, 3, i)
+            ul.setColumnStretch(i, 1)
+        dm = QHBoxLayout()
+        dm.addWidget(label("الوزارة الافتراضية للكتب الواردة", None))
+        self.default_ministry_edit = QLineEdit()
+        dm.addWidget(self.default_ministry_edit, 1)
+        ul.addLayout(dm, 4, 0, 1, 5)
+        root.addWidget(u)
+
         # ----- القراءة الضوئية
         o, ol = card(QGridLayout)
         ol.addWidget(label("محرّك القراءة الضوئية (OCR)", "SectionTitle"), 0, 0, 1, 3)
@@ -381,6 +404,7 @@ class SettingsPage(QWidget):
     def showEvent(self, e):
         super().showEvent(e)
         self.refresh_win_status()
+        self._load_units()        # تظهر الأسماء التي تعلّمها البرنامج عند الحفظ
 
     def open_compare(self):
         EngineCompareDialog(self).exec()
@@ -431,10 +455,30 @@ class SettingsPage(QWidget):
         self.use_llm_check.setChecked(bool(cfg.get("use_local_llm")))
         self.ocr_combo.setCurrentIndex(max(0, self.ocr_combo.findData(cfg.get("ocr_engine"))))
         self.set_theme_radio(cfg.get("theme", "light"))
+        self._load_units(cfg)
         self.api_key_edit.setText(cfg.get("api_key", ""))
         idx = self.model_combo.findData(cfg.get("model", "claude-sonnet-5"))
         if idx >= 0:
             self.model_combo.setCurrentIndex(idx)
+
+    def _load_units(self, cfg=None):
+        cfg = cfg or app_config.load_config()
+        units = ou.units_from_config(cfg)
+        for key, ed in self.unit_edits.items():
+            ed.setPlainText("\n".join(units.get(key, [])))
+        self.default_ministry_edit.setText(cfg.get("default_ministry") or ou.DEFAULT_MINISTRY)
+
+    def units_from_editors(self):
+        out = {}
+        for key, ed in self.unit_edits.items():
+            seen, names = set(), []
+            for n in ed.toPlainText().splitlines():
+                n = " ".join(n.split())
+                if n and ou.normalize(n) not in seen:
+                    seen.add(ou.normalize(n))
+                    names.append(n)
+            out[key] = names
+        return out
 
     def save_settings(self):
         cfg = app_config.load_config()          # دمج: لا نفقد أي إعداد آخر
@@ -447,6 +491,9 @@ class SettingsPage(QWidget):
             "use_local_llm": self.use_llm_check.isChecked(),
             "ocr_engine": self.ocr_combo.currentData(),
             "theme": "dark" if self.dark_radio.isChecked() else "light",
+            "org_units": self.units_from_editors(),
+            "default_ministry": " ".join(self.default_ministry_edit.text().split())
+                                or ou.DEFAULT_MINISTRY,
         })
         app_config.save_config(cfg)
         QMessageBox.information(self, "تم", "تم حفظ الإعدادات بنجاح.")

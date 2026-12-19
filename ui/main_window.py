@@ -27,7 +27,7 @@ try:
     from ui._version import VERSION as APP_VERSION      # يُكتب أثناء البناء
 except ImportError:
     APP_VERSION = "2.1-dev"
-SENDER_TYPES = ["وزارة", "هيئة", "مديرية", "قسم", "شعبة", "وحدة"]
+SENDER_TYPES = ["وزارة", "دائرة", "قسم", "شعبة", "وحدة", "هيئة", "مديرية"]
 
 # (المفتاح، النص، الأيقونة)
 NAV = [
@@ -94,12 +94,16 @@ class MainWindow(QMainWindow):
         # ---------------- الصفحات
         self.stack = QStackedWidget()
         self.dashboard_page = DashboardPage(self.db, on_file=self.read_file,
+                                            on_files=self.read_files,
                                             on_choose=self.choose_and_read,
                                             on_open_letter=self.go_to_edit,
                                             on_add=lambda: self.switch_page("add"))
         self.smart_page = SmartReaderPage(self.db, app_config.load_config, SENDER_TYPES,
-                                          on_saved=self.after_data_change)
-        self.add_page = AddLetterPage(self.db, SENDER_TYPES, on_saved=self.after_data_change)
+                                          on_saved=self.refresh_data,
+                                          save_config=app_config.save_config)
+        self.add_page = AddLetterPage(self.db, SENDER_TYPES, on_saved=self.after_data_change,
+                                      load_config=app_config.load_config,
+                                      save_config=app_config.save_config)
         self.archive_page = ArchivePage(self.db, SENDER_TYPES, on_edit=self.go_to_edit)
         self.backup_page = BackupPage(self.db, on_restored=self.after_data_change)
         self.settings_page = SettingsPage()
@@ -141,11 +145,16 @@ class MainWindow(QMainWindow):
         self.switch_page("reader")
         self.smart_page.analyze(path)
 
+    def read_files(self, paths):
+        """عدة ملفات (أو مجلد مُفلَت): تُضاف إلى قائمة الانتظار ويُفتح أولها."""
+        self.switch_page("reader")
+        self.smart_page.add_files(paths)
+
     def choose_and_read(self):
         from PySide6.QtWidgets import QFileDialog
-        path, _ = QFileDialog.getOpenFileName(self, "اختيار كتاب", "", FILE_FILTER)
-        if path:
-            self.read_file(path)
+        paths, _ = QFileDialog.getOpenFileNames(self, "اختيار كتاب أو أكثر", "", FILE_FILTER)
+        if paths:
+            self.read_files(paths)
 
     def _focus_search(self):
         self.switch_page("archive")
@@ -155,10 +164,14 @@ class MainWindow(QMainWindow):
         self.add_page.load_for_edit(row)
         self.switch_page("add")
 
-    def after_data_change(self):
+    def refresh_data(self):
+        """تحديث الأرشيف واللوحة دون مغادرة الصفحة الحالية (حفظ دفعة الكتب)."""
         self.archive_page.refresh()
         self.backup_page.refresh_count()
         self.dashboard_page.refresh()
+
+    def after_data_change(self):
+        self.refresh_data()
         self.switch_page("archive")
 
     # ---------------------------------------------------------------- المظهر

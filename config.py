@@ -25,6 +25,10 @@ DEFAULT_CONFIG = {
     # auto هو الافتراضي لأن قارئ ويندوز تفوّق في القياس (docs/FAST_EXTRACTION_AR.md)
     "ocr_engine": "auto",
     "theme": "light",             # مظهر الواجهة: light | dark
+    # الهيكل التنظيمي للقوائم المنسدلة (الجهة): تُعدَّل من الإعدادات وتُضاف إليها الأسماء الجديدة عند الحفظ
+    # فارغ = القوائم الافتراضية (archive_ai/org_units.py)
+    "org_units": {},
+    "default_ministry": "وزارة الموارد المائية",
 }
 
 

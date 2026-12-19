@@ -7,13 +7,26 @@ from PySide6.QtCore import QDate, Qt, QThread, QTimer, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDateEdit, QDialog,
     QDialogButtonBox, QFileDialog, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-    QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget,
+    QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 import ai_extract
 import config as app_config
+from archive_ai import org_units as ou
+from archive_ai import store
 from ui import theme
+from ui.letter_form import LetterForm
 from ui.widgets import PageHeader, card, label, page_layout
+
+DIRECTION_LABELS = dict(store.DIRECTIONS)
+
+
+def row_get(row, key):
+    """قراءة عمود قد لا يوجد في قاعدة لم تُرحَّل بعد."""
+    try:
+        return row[key] if key in row.keys() else None
+    except (AttributeError, IndexError, KeyError):
+        return None
 
 
 def field_label(text):
@@ -51,9 +64,11 @@ class ConfirmSaveDialog(QDialog):
         lay = QVBoxLayout(self)
         lay.addWidget(label("يرجى مراجعة البيانات التالية قبل التأكيد", "PageSubtitle"))
         c, cl = card(QGridLayout)
-        fields = [("رقم الكتاب", data["letter_number"]), ("نوع الجهة المرسلة", data["sender_type"]),
-                  ("اسم الجهة المرسلة", data["sender_name"]), ("تاريخ الكتاب", data["letter_date"]),
-                  ("عنوان / موضوع الكتاب", data["subject"]), ("الملاحظات", data["notes"])]
+        fields = [("وارد / صادر / متفرقة", data.get("direction")),
+                  ("رقم / عدد الكتاب", data.get("letter_number")),
+                  ("تاريخ الكتاب", data.get("letter_date")), ("الجهة", data.get("sender_name")),
+                  ("إلى", data.get("recipient")), ("عنوان الكتاب م/", data.get("subject")),
+                  ("الملاحظات", data.get("notes"))]
         for i, (k, v) in enumerate(fields):
             cl.addWidget(field_label(k), i, 0, Qt.AlignmentFlag.AlignTop)
             val = label(v or "-", wrap=True)
@@ -74,11 +89,14 @@ class ConfirmSaveDialog(QDialog):
 
 # ======================================================================
 class AddLetterPage(QWidget):
-    def __init__(self, db, sender_types, on_saved=None):
+    """إدخال كتاب يدوياً (أو تعديل كتاب مؤرشف) بنفس حقول القراءة الذكية وترتيبها."""
+
+    def __init__(self, db, sender_types=None, on_saved=None, load_config=None, save_config=None):
         super().__init__()
         self.db = db
-        self.sender_types = sender_types
         self.on_saved = on_saved
+        self.load_config = load_config or app_config.load_config
+        self.save_config = save_config or app_config.save_config
         self.editing_id = None
         self._build_ui()
 
@@ -86,7 +104,7 @@ class AddLetterPage(QWidget):
         root = page_layout(self)
         self.header = PageHeader("إضافة كتاب جديد",
                                  "أدخل تفاصيل الكتاب يدوياً — أو استخدم «القراءة الذكية» لاستخراجها "
-                                 "تلقائياً من صورة أو PDF على هذا الجهاز.")
+                                 "تلقائياً من مجلد كتب على هذا الجهاز.")
         self.title_label = self.header.title
         root.addWidget(self.header)
 
@@ -97,41 +115,12 @@ class AddLetterPage(QWidget):
         self.extract_btn = QPushButton("اختيار ملف واستخراج البيانات")
         self.extract_btn.clicked.connect(self.import_from_file)
         al.addWidget(self.extract_btn)
-        self.ai_card.setVisible(bool(app_config.load_config().get("cloud_ai_enabled")))
+        self.ai_card.setVisible(bool(self.load_config().get("cloud_ai_enabled")))
         root.addWidget(self.ai_card)
 
-        c, form = card(QGridLayout, (24, 22, 24, 22), 12)
-        self.letter_number_edit = QLineEdit()
-        self.letter_number_edit.setPlaceholderText("مثال: 1234")
-        self.date_edit = QDateEdit()
-        self.date_edit.setCalendarPopup(True)
-        self.date_edit.setDisplayFormat("yyyy-MM-dd")
-        self.date_edit.setDate(QDate.currentDate())
-        self.sender_type_combo = QComboBox()
-        self.sender_type_combo.addItems(self.sender_types)
-        self.sender_type_combo.setEditable(True)
-        self.sender_name_edit = QLineEdit()
-        self.sender_name_edit.setPlaceholderText("مثال: مديرية التخطيط")
-        self.subject_edit = QLineEdit()
-        self.subject_edit.setPlaceholderText("موضوع الكتاب بإيجاز")
-        self.notes_edit = QTextEdit()
-        self.notes_edit.setPlaceholderText("أي ملاحظات إضافية (اختياري)")
-        self.notes_edit.setFixedHeight(100)
-
-        form.addWidget(field_label("رقم الكتاب"), 0, 0)
-        form.addWidget(field_label("تاريخ الكتاب"), 0, 1)
-        form.addWidget(self.letter_number_edit, 1, 0)
-        form.addWidget(self.date_edit, 1, 1)
-        form.addWidget(field_label("نوع الجهة المرسلة"), 2, 0)
-        form.addWidget(field_label("اسم الجهة المرسلة"), 2, 1)
-        form.addWidget(self.sender_type_combo, 3, 0)
-        form.addWidget(self.sender_name_edit, 3, 1)
-        form.addWidget(field_label("عنوان / موضوع الكتاب"), 4, 0, 1, 2)
-        form.addWidget(self.subject_edit, 5, 0, 1, 2)
-        form.addWidget(field_label("الملاحظات"), 6, 0, 1, 2)
-        form.addWidget(self.notes_edit, 7, 0, 1, 2)
-        form.setColumnStretch(0, 1)
-        form.setColumnStretch(1, 2)
+        c, cl = card(QVBoxLayout, (24, 22, 24, 22), 12)
+        self.form = LetterForm(ou.units_from_config(self.load_config()))
+        cl.addWidget(self.form)
         root.addWidget(c)
 
         btns = QHBoxLayout()
@@ -146,20 +135,19 @@ class AddLetterPage(QWidget):
         root.addLayout(btns)
         root.addStretch()
 
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.form.reload_units(ou.units_from_config(self.load_config()))
+
     def clear_form(self):
         self.editing_id = None
         self.title_label.setText("إضافة كتاب جديد")
         self.save_btn.setText("مراجعة وحفظ")
-        self.letter_number_edit.clear()
-        self.sender_type_combo.setCurrentIndex(0)
-        self.sender_name_edit.clear()
-        self.date_edit.setDate(QDate.currentDate())
-        self.subject_edit.clear()
-        self.notes_edit.clear()
+        self.form.clear()
 
     # ---------------- الاستخراج السحابي القديم (معطّل افتراضياً)
     def import_from_file(self):
-        cfg = app_config.load_config()
+        cfg = self.load_config()
         if not cfg.get("cloud_ai_enabled"):
             return                    # لا يُرسل أي ملف خارج الجهاز
         api_key = cfg.get("api_key", "").strip()
@@ -183,9 +171,9 @@ class AddLetterPage(QWidget):
 
     def _on_extract_success(self, data):
         self._reset_extract()
-        self.fill({"letter_number": data.get("letter_number"), "sender_type": data.get("sender_type"),
-                   "sender_name": data.get("sender_name"), "letter_date": data.get("letter_date"),
-                   "subject": data.get("subject"), "notes": data.get("notes")})
+        self.form.set_values(number=data.get("letter_number"), date=data.get("letter_date"),
+                             sender=data.get("sender_name"), subject=data.get("subject"),
+                             notes=data.get("notes"))
         QMessageBox.information(self, "تم الاستخراج", "راجع كل حقل قبل الضغط على (مراجعة وحفظ).")
 
     def _on_extract_failed(self, msg):
@@ -193,60 +181,54 @@ class AddLetterPage(QWidget):
         QMessageBox.critical(self, "تعذر الاستخراج", msg)
 
     # ---------------- تعبئة وتعديل
-    def fill(self, row):
-        self.letter_number_edit.setText(row["letter_number"] or "")
-        st = (row["sender_type"] or "").strip()
-        idx = self.sender_type_combo.findText(st)
-        if idx >= 0:
-            self.sender_type_combo.setCurrentIndex(idx)
-        else:
-            self.sender_type_combo.setEditText(st)
-        self.sender_name_edit.setText(row["sender_name"] or "")
-        qd = QDate.fromString((row["letter_date"] or "").strip(), "yyyy-MM-dd")
-        if qd.isValid():
-            self.date_edit.setDate(qd)
-        self.subject_edit.setText(row["subject"] or "")
-        self.notes_edit.setPlainText(row["notes"] or "")
-
     def load_for_edit(self, row):
         self.editing_id = row["id"]
         self.title_label.setText(f"تعديل الكتاب رقم {row['id']}")
         self.save_btn.setText("مراجعة وحفظ التعديل")
-        self.fill(row)
-
-    def _collect_data(self):
-        return {
-            "letter_number": self.letter_number_edit.text().strip(),
-            "sender_type": self.sender_type_combo.currentText().strip(),
-            "sender_name": self.sender_name_edit.text().strip(),
-            "letter_date": self.date_edit.date().toString("yyyy-MM-dd"),
-            "subject": self.subject_edit.text().strip(),
-            "notes": self.notes_edit.toPlainText().strip(),
-        }
+        keys = row.keys()
+        self.form.set_values(
+            number=row["letter_number"], date=row["letter_date"], sender=row["sender_name"],
+            recipient=row["recipient"] if "recipient" in keys else None,
+            subject=row["subject"], notes=row["notes"],
+            direction=row["direction"] if "direction" in keys else None)
 
     def review_and_save(self):
-        data = self._collect_data()
-        if not data["subject"]:
-            QMessageBox.warning(self, "تنبيه", "الرجاء إدخال عنوان / موضوع الكتاب.")
+        v, err = self.form.validate()
+        if err:
+            QMessageBox.warning(self, "تنبيه", err)
             return
-        if not data["sender_name"]:
-            QMessageBox.warning(self, "تنبيه", "الرجاء إدخال اسم الجهة المرسلة.")
-            return
+        data = {"direction": DIRECTION_LABELS.get(v["direction"], ""),
+                "letter_number": v["letter_number"], "letter_date": v["letter_date"],
+                "sender_name": v["sender_name"], "recipient": v["recipient"],
+                "subject": v["subject"], "notes": v["notes"]}
         if ConfirmSaveDialog(data, self).exec() != QDialog.DialogCode.Accepted:
             return
-        if self.editing_id:
-            self.db.update_letter(self.editing_id, **data)
-            QMessageBox.information(self, "تم", "تم تحديث الكتاب بنجاح.")
-        else:
-            self.db.add_letter(**data)
-            QMessageBox.information(self, "تم", "تم حفظ الكتاب في الأرشيف بنجاح.")
+        from ui.smart_reader_page import ensure_migrated
+        if not ensure_migrated(self, self.db.db_path):
+            return
+        rec = store.ReviewedRecord(
+            letter_number=v["letter_number"], letter_date=v["letter_date"],
+            sender_name=v["sender_name"], sender_type=v["sender_type"], recipient=v["recipient"],
+            subject=v["subject"], notes=v["notes"], direction=v["direction"])
+        try:
+            store.save_manual(self.db.db_path, rec, letter_id=self.editing_id, user_confirmed=True)
+        except Exception as e:
+            QMessageBox.critical(self, "لم يُحفظ", str(e))
+            return
+        cfg = self.load_config()
+        units = ou.units_from_config(cfg)
+        if ou.learn(units, v["levels"]):
+            cfg["org_units"] = units
+            self.save_config(cfg)
+        QMessageBox.information(self, "تم", "تم تحديث الكتاب بنجاح." if self.editing_id
+                                else "تم حفظ الكتاب في الأرشيف بنجاح.")
         self.clear_form()
         if self.on_saved:
             self.on_saved()
 
 
 # ======================================================================
-COLUMNS = ["م", "رقم الكتاب", "نوع الجهة", "اسم الجهة", "تاريخ الكتاب", "الموضوع", "الملاحظات"]
+COLUMNS = ["م", "الاتجاه", "رقم الكتاب", "تاريخ الكتاب", "الجهة", "إلى", "عنوان الكتاب", "الملاحظات"]
 
 
 class ArchivePage(QWidget):
@@ -286,6 +268,12 @@ class ArchivePage(QWidget):
         self.filter_number = QLineEdit()
         self.filter_number.textChanged.connect(lambda _: self._timer.start())
         g.addWidget(self.filter_number, 1, 3)
+        self.filter_direction = QComboBox()
+        self.filter_direction.addItem("وارد وصادر ومتفرقة", "")
+        for key, text in DIRECTION_LABELS.items():
+            self.filter_direction.addItem(text, key)
+        self.filter_direction.currentIndexChanged.connect(lambda _: self.do_search())
+        g.addWidget(self.filter_direction, 1, 4)
 
         self.date_check = QCheckBox("تحديد فترة التاريخ")
         self.date_check.toggled.connect(self._toggle_dates)
@@ -328,10 +316,11 @@ class ArchivePage(QWidget):
         self.table.setShowGrid(False)
         self.table.setSortingEnabled(True)
         hh = self.table.horizontalHeader()
-        hh.setSectionResizeMode(5, QHeaderView.ResizeMode.Stretch)
         hh.setSectionResizeMode(6, QHeaderView.ResizeMode.Stretch)
+        hh.setSectionResizeMode(7, QHeaderView.ResizeMode.Stretch)
         self.table.setColumnWidth(0, 56)
-        self.table.setColumnWidth(3, 220)
+        self.table.setColumnWidth(1, 80)
+        self.table.setColumnWidth(4, 240)
         self.table.cellDoubleClicked.connect(lambda *_: self.edit_selected())
         root.addWidget(self.table, 1)
 
@@ -355,13 +344,17 @@ class ArchivePage(QWidget):
             self.do_search()
 
     def _fill_table(self, rows):
+        want = self.filter_direction.currentData() if hasattr(self, "filter_direction") else ""
+        if want:
+            rows = [r for r in rows if row_get(r, "direction") == want]
         self.table.setSortingEnabled(False)
         self.table.setRowCount(0)
         for r in rows:
             i = self.table.rowCount()
             self.table.insertRow(i)
-            vals = [r["id"], r["letter_number"], r["sender_type"], r["sender_name"],
-                    r["letter_date"], r["subject"], r["notes"]]
+            vals = [r["id"], DIRECTION_LABELS.get(row_get(r, "direction") or "", ""),
+                    r["letter_number"], r["letter_date"], r["sender_name"],
+                    row_get(r, "recipient"), r["subject"], r["notes"]]
             for c, v in enumerate(vals):
                 it = QTableWidgetItem()
                 if c == 0:
@@ -376,21 +369,25 @@ class ArchivePage(QWidget):
 
     def refresh(self):
         if self.keyword_edit.text().strip() or self.filter_number.text().strip() \
-                or self.filter_sender_type.currentIndex() > 0 or self.date_check.isChecked():
+                or self.filter_sender_type.currentIndex() > 0 or self.date_check.isChecked() \
+                or self.filter_direction.currentIndex() > 0:
             self.do_search()
         else:
             self._fill_table(self.db.get_all())
 
     def reset(self):
-        for w in (self.keyword_edit, self.filter_number, self.filter_sender_type, self.date_check):
+        widgets = (self.keyword_edit, self.filter_number, self.filter_sender_type,
+                   self.date_check, self.filter_direction)
+        for w in widgets:
             w.blockSignals(True)
+        self.filter_direction.setCurrentIndex(0)
         self.keyword_edit.clear()
         self.filter_number.clear()
         self.filter_sender_type.setCurrentIndex(0)
         self.date_check.setChecked(False)
         self.date_from.setEnabled(False)
         self.date_to.setEnabled(False)
-        for w in (self.keyword_edit, self.filter_number, self.filter_sender_type, self.date_check):
+        for w in widgets:
             w.blockSignals(False)
         self._fill_table(self.db.get_all())
 
@@ -407,7 +404,6 @@ class ArchivePage(QWidget):
         # إضافة: البحث في النص الكامل المُطبَّع للكتب المقروءة (إن رُحّلت القاعدة)
         if keyword:
             try:
-                from archive_ai import store
                 if store.schema_version(self.db.db_path) >= store.SCHEMA_VERSION:
                     fts_ids = set(store.full_text_search(self.db.db_path, keyword))
                     seen = {r["id"] for r in rows}

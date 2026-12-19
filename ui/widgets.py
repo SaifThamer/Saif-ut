@@ -74,20 +74,42 @@ class StatTile(QFrame):
             self.hint.setText(hint)
 
 
-def dropped_file(mime):
-    """أول ملف مدعوم في بيانات السحب (أو None)."""
+def folder_documents(folder):
+    """ملفات الكتب المدعومة داخل مجلد (دون المجلدات الفرعية)، مرتبة بالاسم."""
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return []
+    return [os.path.normpath(os.path.join(folder, n)) for n in names
+            if n.lower().endswith(SUPPORTED_EXT) and os.path.isfile(os.path.join(folder, n))]
+
+
+def dropped_files(mime):
+    """كل الملفات المدعومة في بيانات السحب؛ المجلد المُفلت يُستبدل بملفاته."""
+    out = []
     if not mime.hasUrls():
-        return None
+        return out
     for url in mime.urls():
         p = url.toLocalFile()
-        if p and os.path.isfile(p) and p.lower().endswith(SUPPORTED_EXT):
-            return os.path.normpath(p)          # فواصل المسار الأصلية للنظام (\ في ويندوز)
-    return None
+        if not p:
+            continue
+        if os.path.isdir(p):
+            out.extend(folder_documents(p))
+        elif os.path.isfile(p) and p.lower().endswith(SUPPORTED_EXT):
+            out.append(os.path.normpath(p))          # فواصل المسار الأصلية للنظام (\ في ويندوز)
+    return out
+
+
+def dropped_file(mime):
+    """أول ملف مدعوم في بيانات السحب (أو None)."""
+    files = dropped_files(mime)
+    return files[0] if files else None
 
 
 class DropZone(QFrame):
     """منطقة «اسحب الكتاب هنا» — تُصدر file_dropped عند إفلات ملف مدعوم، و clicked عند النقر."""
     file_dropped = Signal(str)
+    files_dropped = Signal(list)
     clicked = Signal()
 
     def __init__(self, title="اسحب الكتاب وأفلته هنا", hint="PDF أو صورة (JPG / PNG / TIFF)",
@@ -131,10 +153,11 @@ class DropZone(QFrame):
 
     def dropEvent(self, e):
         self._hover(False)
-        p = dropped_file(e.mimeData())
-        if p:
+        files = dropped_files(e.mimeData())
+        if files:
             e.acceptProposedAction()
-            self.file_dropped.emit(p)
+            self.files_dropped.emit(files)
+            self.file_dropped.emit(files[0])
 
     def mouseReleaseEvent(self, e):
         if e.button() == Qt.MouseButton.LeftButton:

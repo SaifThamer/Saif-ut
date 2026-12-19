@@ -102,3 +102,62 @@ def test_failed_insert_removes_copy_only(tmp_path, monkeypatch):
     assert db.count() == 2                                       # لا سجل نصف محفوظ
     copies = [n for _, _, fs in os.walk(store.documents_dir(path)) for n in fs]
     assert copies == [] and f.exists()
+
+
+def test_upgrade_v1_to_v2_adds_direction_only(tmp_path):
+    """قاعدة مرحَّلة سابقاً (الإصدار 1) فيها كتاب محفوظ: الترقية تضيف عمود الاتجاه فقط، مع نسخة احتياطية."""
+    path, db = _legacy_db(tmp_path)
+    # قاعدة الإصدار 1 الحقيقية: أعمدته دون «direction»
+    v1_cols = [c for c in store.NEW_LETTER_COLUMNS if c[0] != "direction"]
+    orig = store.NEW_LETTER_COLUMNS
+    store.NEW_LETTER_COLUMNS = v1_cols
+    try:
+        store.migrate(path)
+    finally:
+        store.NEW_LETTER_COLUMNS = orig
+    with sqlite3.connect(path) as c:
+        c.execute("UPDATE schema_meta SET value='1' WHERE key='version'")
+        assert "direction" not in [r[1] for r in c.execute("PRAGMA table_info(letters)")]
+    assert store.schema_version(path) == 1
+    before = [tuple(r) for r in db.get_all()]
+    backup = store.migrate(path)
+    assert backup and os.path.exists(backup)
+    assert store.schema_version(path) == 2
+    after = db.get_all()
+    assert [tuple(r)[:len(before[0])] for r in after] == before
+    assert all(r["direction"] is None for r in after)
+
+
+def test_save_manual_insert_update_and_search(tmp_path):
+    path, db = _legacy_db(tmp_path)
+    rec = store.ReviewedRecord(letter_number="88", letter_date="2026-05-01",
+                               sender_name="وزارة الموارد النموذجية - دائرة الاختبار",
+                               sender_type="دائرة", recipient="قسم الحسابات",
+                               subject="صيانة القناطر", notes="", direction="incoming")
+    with pytest.raises(store.StoreError):
+        store.save_manual(path, rec, user_confirmed=True)      # قبل الترحيل
+    store.migrate(path)
+    with pytest.raises(store.StoreError):
+        store.save_manual(path, rec)                             # دون تأكيد
+    lid = store.save_manual(path, rec, user_confirmed=True)
+    row = db.get_by_id(lid)
+    assert row["direction"] == "incoming" and row["recipient"] == "قسم الحسابات"
+    assert lid in store.full_text_search(path, "القناطر")
+    rec.subject, rec.direction = "صيانة السدود", "outgoing"
+    assert store.save_manual(path, rec, letter_id=lid, user_confirmed=True) == lid
+    row = db.get_by_id(lid)
+    assert row["subject"] == "صيانة السدود" and row["direction"] == "outgoing"
+    assert store.full_text_search(path, "القناطر") == []
+    assert lid in store.full_text_search(path, "السدود")
+    assert db.count() == 3
+
+
+def test_saved_hashes(tmp_path):
+    path, _ = _legacy_db(tmp_path)
+    assert store.saved_hashes(path) == set()
+    store.migrate(path)
+    f = tmp_path / "a.pdf"
+    f.write_bytes(b"%PDF-1.4 a")
+    store.save_reviewed(path, str(f), _rec(direction="incoming"), _doc(str(f)), user_confirmed=True)
+    from archive_ai.validate import sha256_file
+    assert store.saved_hashes(path) == {sha256_file(str(f))}

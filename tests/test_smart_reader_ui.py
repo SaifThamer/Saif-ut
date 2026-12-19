@@ -32,16 +32,44 @@ def app_env(tmp_path, monkeypatch):
     w.close()
 
 
-def _pdf(tmp_path):
+def _pdf(tmp_path, name="letter.pdf", number="45/ت/2026", subject="صيانة المباني"):
     import pymupdf
     from conftest import html_page
-    path = str(tmp_path / "letter.pdf")
+    path = str(tmp_path / name)
     doc = pymupdf.open()
     html_page(doc, '<div dir="rtl" style="font-family:F"><p>وزارة التخطيط النموذجية</p>'
-                   "<p>العدد: 45/ت/2026</p><p>التاريخ: 15/3/2026</p>"
-                   "<p>م/ صيانة المباني</p></div>", NASKH)
+                   f"<p>العدد: {number}</p><p>التاريخ: 15/3/2026</p>"
+                   f"<p>م/ {subject}</p></div>", NASKH)
     doc.save(path)
     return path
+
+
+class _Sig:
+    def __init__(self):
+        self.slots = []
+
+    def connect(self, fn):
+        self.slots.append(fn)
+
+    def emit(self, *a):
+        for fn in self.slots:
+            fn(*a)
+
+
+class SyncWorker:
+    """بديل متزامن لـ AnalyzeWorker داخل الاختبارات (نفس الاستخراج الحقيقي، دون خيوط)."""
+    def __init__(self, path, settings, existing):
+        import threading
+        self.path, self.settings, self.existing = path, settings, existing
+        self.progress, self.finished_ok, self.failed = _Sig(), _Sig(), _Sig()
+        self.cancel_event = threading.Event()
+
+    def start(self):
+        from archive_ai import pipeline
+        self.finished_ok.emit(pipeline.analyze(self.path, self.settings, self.existing))
+
+    def isRunning(self):
+        return False
 
 
 def _accept_all(monkeypatch, srp):
@@ -72,8 +100,9 @@ def test_analyze_review_and_save(app_env, monkeypatch):
     assert page.rows["document_number"].kind == "ok"
     assert page.e_subject.text() == "صيانة المباني"       # الاستخراج السريع بلا نموذج
     assert page.rows["subject"].kind == "ok"
-    assert page.e_sender.text() == "وزارة التخطيط النموذجية"
-    assert page.e_sender_type.currentText() == "وزارة"
+    assert page.form.level_values()["ministry"] == "وزارة التخطيط النموذجية"
+    assert page.form.sender_text() == "وزارة التخطيط النموذجية"
+    assert page.form.direction() in ("incoming", "outgoing")
     assert page.save_btn.isEnabled()
 
     # رفض التأكيد ← لا حفظ ولا ترحيل
@@ -85,9 +114,51 @@ def test_analyze_review_and_save(app_env, monkeypatch):
     page.save()
     row = w.db.get_all()[0]
     assert row["subject"] == "صيانة المباني" and row["review_status"] == "reviewed"
+    assert row["sender_name"] == "وزارة التخطيط النموذجية" and row["sender_type"] == "وزارة"
+    assert row["direction"] in ("incoming", "outgoing")
     assert page.result is None                             # الصفحة فُرّغت بعد الحفظ
-    assert w.current_key() == "archive" and w.archive_page.table.rowCount() == 1
+    assert w.archive_page.table.rowCount() == 1            # الأرشيف حُدِّث دون مغادرة الصفحة
     assert w.dashboard_page.t_total.value.text() == "1"
+
+
+def test_folder_batch_queue_no_duplicates(app_env, monkeypatch):
+    import shutil
+    app, w, tmp = app_env
+    from archive_ai import store
+    from ui import smart_reader_page as srp
+    from ui.widgets import folder_documents
+    monkeypatch.setattr(srp, "AnalyzeWorker", SyncWorker)
+    infos = []
+    _accept_all(monkeypatch, srp)
+    monkeypatch.setattr(srp.QMessageBox, "information", lambda *a, **k: infos.append(a[2]))
+    folder = tmp / "inbox"
+    folder.mkdir()
+    a = _pdf(folder, "a.pdf", "11/ت/2026", "الكتاب الأول")
+    _pdf(folder, "b.pdf", "22/ت/2026", "الكتاب الثاني")
+    shutil.copy(a, folder / "c_copy.pdf")                # نفس الملف باسم آخر
+    (folder / "x.txt").write_text("x")
+    w.switch_page("reader")
+    page = w.smart_page
+    files = folder_documents(str(folder))
+    assert [os.path.basename(f) for f in files] == ["a.pdf", "b.pdf", "c_copy.pdf"]
+    assert page.add_files(files) == 2
+    assert infos and "مكرر" in infos[-1]
+    assert page.e_number.text() == "11/ت/2026"           # فُتح الأول وملئت حقوله تلقائياً
+    assert page.add_files(files) == 0                    # لا يتكرر ما بانتظار الحفظ
+    assert len(page.queue) == 2
+
+    page.save()                                          # يحفظ ويفتح التالي تلقائياً
+    assert w.current_key() == "reader"
+    assert page.queue[0]["status"] == srp.Q_SAVED
+    assert page.e_number.text() == "22/ت/2026"
+    page.save()
+    assert w.db.count() == 2 and all(it["status"] == srp.Q_SAVED for it in page.queue)
+    assert page.result is None
+
+    # ملف محفوظ سابقاً لا يُضاف مرة أخرى (حتى في جلسة جديدة)
+    page.queue.clear()
+    assert page.add_files([a]) == 0 and "محفوظ" in infos[-1]
+    assert len(store.saved_hashes(w.db.db_path)) == 2
 
 
 def test_confirm_dialog_requires_checkbox(app_env):
@@ -120,26 +191,60 @@ def test_archive_search_uses_full_text(app_env, monkeypatch):
 
 def test_manual_add_edit_and_date_filter(app_env, monkeypatch):
     app, w, _ = app_env
-    from PySide6.QtCore import QDate
     from ui import archive_pages as ap_mod
     monkeypatch.setattr(ap_mod.ConfirmSaveDialog, "exec", lambda self: Accepted)
     monkeypatch.setattr(ap_mod.QMessageBox, "information", lambda *a, **k: None)
+    monkeypatch.setattr(ap_mod.QMessageBox, "warning", lambda *a, **k: None)
+    from ui import smart_reader_page as srp
+    monkeypatch.setattr(srp.QMessageBox, "question", lambda *a, **k: YES)
+    import config
     add = w.add_page
-    add.letter_number_edit.setText("77")
-    add.sender_name_edit.setText("مديرية الاختبار")
-    add.subject_edit.setText("كتاب يدوي")
-    add.date_edit.setDate(QDate(2020, 5, 1))
+    f = add.form
+    # الترتيب المطلوب: الاتجاه، الرقم، التاريخ، الجهة، إلى، العنوان، الملاحظات
+    assert f.ROW_KEYS == ["direction", "document_number", "document_date", "sender", "recipient",
+                          "subject", "notes"]
+    assert f.levels["ministry"].findText("وزارة الموارد المائية") >= 0
+    f.e_number.setText("77")
+    f.set_levels({"ministry": "وزارة الموارد المائية", "directorate": "دائرة الاختبار",
+                  "section": "قسم التجربة"})
+    f.e_subject.setText("كتاب يدوي")
+    f.e_date.setText("1/5/2020")
+    add.review_and_save()
+    assert w.db.count() == 0                     # الاتجاه إجباري: لم يُحفظ شيء
+    f.set_direction("outgoing")
     add.review_and_save()
     assert w.db.count() == 1
     rec = w.db.get_all()[0]
+    assert rec["direction"] == "outgoing" and rec["letter_date"] == "2020-05-01"
+    assert rec["sender_name"] == "وزارة الموارد المائية - دائرة الاختبار - قسم التجربة"
+    assert rec["sender_type"] == "قسم"
+    # تُضاف الأسماء الجديدة إلى القوائم المنسدلة
+    units = config.load_config()["org_units"]
+    assert "دائرة الاختبار" in units["directorate"] and "قسم التجربة" in units["section"]
+    assert w.settings_page.unit_edits  # محرر القوائم موجود
+
     w.go_to_edit(rec)
     assert w.current_key() == "add" and add.editing_id == rec["id"]
-    add.subject_edit.setText("كتاب يدوي معدل")
+    assert f.direction() == "outgoing" and f.level_values()["directorate"] == "دائرة الاختبار"
+    f.e_subject.setText("كتاب يدوي معدل")
+    f.e_recipient.setText("دائرة أخرى")
     add.review_and_save()
-    assert w.db.count() == 1 and w.db.get_all()[0]["subject"] == "كتاب يدوي معدل"
-    # فترة التاريخ اختيارية: الكتاب القديم يظهر دونها ويختفي عند حصرها بهذه السنة
+    rec = w.db.get_all()[0]
+    assert w.db.count() == 1 and rec["subject"] == "كتاب يدوي معدل"
+    assert rec["recipient"] == "دائرة أخرى"
+    # أعمدة الأرشيف وفلتر الاتجاه
     ap = w.archive_page
     ap.reset()
+    assert ap.table.rowCount() == 1
+    hdr = [ap.table.horizontalHeaderItem(i).text() for i in range(ap.table.columnCount())]
+    assert hdr[1] == "الاتجاه" and "إلى" in hdr
+    assert ap.table.item(0, 1).text() == "صادر"
+    ap.filter_direction.setCurrentIndex(ap.filter_direction.findData("incoming"))
+    assert ap.table.rowCount() == 0
+    ap.filter_direction.setCurrentIndex(ap.filter_direction.findData("outgoing"))
+    assert ap.table.rowCount() == 1
+    ap.reset()
+    # فترة التاريخ اختيارية: الكتاب القديم يظهر دونها ويختفي عند حصرها بهذه السنة
     assert ap.table.rowCount() == 1
     ap.date_check.setChecked(True)
     ap.do_search()
@@ -195,3 +300,15 @@ def test_engine_compare_dialog_runs(app_env, tmp_path):
     d._done(out)
     assert d.table.rowCount() >= 9
     assert w.db.count() == 0
+
+
+def test_dropping_a_folder_expands_to_its_documents(app_env, tmp_path):
+    from PySide6.QtCore import QMimeData, QUrl
+    from ui.widgets import dropped_files
+    folder = tmp_path / "box"
+    folder.mkdir()
+    a = _pdf(folder, "a.pdf")
+    (folder / "note.txt").write_text("x")
+    m = QMimeData()
+    m.setUrls([QUrl.fromLocalFile(str(folder))])
+    assert dropped_files(m) == [os.path.normpath(a)]

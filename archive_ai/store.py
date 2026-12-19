@@ -24,7 +24,7 @@ from typing import Dict, List, Optional
 from .arabic import normalize_for_search
 from .validate import ExistingRecord, sha256_file
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2   # 2: عمود الاتجاه (وارد/صادر/متفرقة) — إضافة فقط
 
 NEW_LETTER_COLUMNS = [
     ("document_type", "TEXT"),
@@ -37,7 +37,9 @@ NEW_LETTER_COLUMNS = [
     ("related_document", "TEXT"),
     ("language", "TEXT"),
     ("review_status", "TEXT"),        # NULL = سجل يدوي قديم، 'reviewed' = راجعه المستخدم
+    ("direction", "TEXT"),            # incoming | outgoing | misc (وارد/صادر/متفرقة)
 ]
+DIRECTIONS = {"incoming": "وارد", "outgoing": "صادر", "misc": "متفرقة"}
 
 NEW_TABLES = [
     """CREATE TABLE IF NOT EXISTS schema_meta (
@@ -172,6 +174,7 @@ class ReviewedRecord:
     related_document: Optional[str] = None
     language: Optional[str] = None
     notes: Optional[str] = None
+    direction: Optional[str] = None       # incoming | outgoing | misc
 
 
 # الحقل في المراجعة ← العمود في letters
@@ -231,12 +234,12 @@ def save_reviewed(db_path, source_path, record: ReviewedRecord, doc, review=None
             cols = ["letter_number", "sender_type", "sender_name", "letter_date", "subject",
                     "notes", "created_at", "updated_at", "document_type", "recipient",
                     "registration_date", "summary", "department", "priority", "attachments",
-                    "related_document", "language", "review_status"]
+                    "related_document", "language", "review_status", "direction"]
             vals = [record.letter_number, record.sender_type, record.sender_name,
                     record.letter_date, record.subject, record.notes, now, now,
                     record.document_type, record.recipient, now[:10], record.summary,
                     record.department, record.priority, record.attachments,
-                    record.related_document, record.language, "reviewed"]
+                    record.related_document, record.language, "reviewed", record.direction]
             cur = conn.execute(f"INSERT INTO letters ({', '.join(cols)}) VALUES "
                                f"({', '.join('?' * len(cols))})", vals)
             letter_id = cur.lastrowid
@@ -285,6 +288,65 @@ def _fts_content(record, doc):
              record.summary, record.attachments, record.related_document, record.notes,
              doc.text if doc is not None else None]
     return normalize_for_search("\n".join(p for p in parts if p))
+
+
+MANUAL_COLUMNS = ["letter_number", "sender_type", "sender_name", "letter_date", "subject", "notes",
+                  "recipient", "direction"]
+
+
+def _letter_fts_text(conn, letter_id):
+    r = conn.execute("SELECT * FROM letters WHERE id=?", (letter_id,)).fetchone()
+    pages = conn.execute(
+        "SELECT dp.text FROM document_pages dp JOIN documents d ON d.id = dp.document_id"
+        " WHERE d.letter_id = ? ORDER BY dp.page_no", (letter_id,)).fetchall()
+    parts = [r["letter_number"], r["sender_type"], r["sender_name"], r["subject"], r["notes"],
+             r["recipient"], r["summary"], r["attachments"], r["related_document"],
+             "\n".join(x["text"] or "" for x in pages)]
+    return normalize_for_search("\n".join(p for p in parts if p))
+
+
+def save_manual(db_path, record: ReviewedRecord, letter_id=None, user_confirmed=False) -> int:
+    """
+    إدخال يدوي (بلا ملف) أو تعديل سجل قائم بحقول الإدخال الجديدة. لا يمس الحقول الأخرى للسجل
+    (الملف الأصلي، النص المقروء، سجل الاستخراج) عند التعديل.
+    """
+    if not user_confirmed:
+        raise StoreError("لا يُحفظ قبل مراجعة المستخدم وتأكيده")
+    if schema_version(db_path) < SCHEMA_VERSION:
+        raise StoreError("قاعدة البيانات غير مرحَّلة؛ استدعِ migrate أولاً")
+    now = _now()
+    vals = [getattr(record, c) for c in MANUAL_COLUMNS]
+    with closing(_connect(db_path)) as conn:
+        conn.execute("BEGIN")
+        try:
+            if letter_id is None:
+                cols = MANUAL_COLUMNS + ["created_at", "updated_at", "registration_date"]
+                cur = conn.execute(f"INSERT INTO letters ({', '.join(cols)}) VALUES "
+                                   f"({', '.join('?' * len(cols))})", vals + [now, now, now[:10]])
+                letter_id = cur.lastrowid
+            else:
+                sets = ", ".join(f"{c}=?" for c in MANUAL_COLUMNS)
+                cur = conn.execute(f"UPDATE letters SET {sets}, updated_at=? WHERE id=?",
+                                   vals + [now, letter_id])
+                if cur.rowcount != 1:
+                    raise StoreError(f"السجل {letter_id} غير موجود")
+            if has_fts(db_path):
+                conn.execute("DELETE FROM letters_fts WHERE rowid=?", (letter_id,))
+                conn.execute("INSERT INTO letters_fts (rowid, content) VALUES (?, ?)",
+                             (letter_id, _letter_fts_text(conn, letter_id)))
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+    return letter_id
+
+
+def saved_hashes(db_path):
+    """بصمات SHA-256 لكل الملفات المحفوظة في الأرشيف (لمنع التكرار)."""
+    if schema_version(db_path) < 1:
+        return set()
+    with closing(_connect(db_path)) as conn:
+        return {r[0] for r in conn.execute("SELECT sha256 FROM documents") if r[0]}
 
 
 def rebuild_fts(db_path) -> int:

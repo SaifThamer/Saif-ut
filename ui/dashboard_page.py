@@ -17,10 +17,12 @@ RECENT = 8
 
 
 class DashboardPage(QWidget):
-    def __init__(self, db, on_file=None, on_choose=None, on_open_letter=None, on_add=None):
+    def __init__(self, db, on_file=None, on_choose=None, on_open_letter=None, on_add=None,
+                 on_files=None):
         super().__init__()
         self.db = db
         self.on_file, self.on_choose = on_file, on_choose
+        self.on_files = on_files
         self.on_open_letter, self.on_add = on_open_letter, on_add
         self._build_ui()
         self.refresh()
@@ -48,7 +50,7 @@ class DashboardPage(QWidget):
         ql.addWidget(label("يُقرأ الكتاب وتُملأ حقوله على هذا الجهاز، ثم تراجعها وتحفظها.",
                            "Muted", wrap=True))
         self.drop = DropZone()
-        self.drop.file_dropped.connect(lambda p: self.on_file and self.on_file(p))
+        self.drop.files_dropped.connect(self._dropped)
         self.drop.clicked.connect(lambda: self.on_choose and self.on_choose())
         ql.addWidget(self.drop, 1)
         add_btn = QPushButton("إضافة كتاب يدوياً")
@@ -81,6 +83,12 @@ class DashboardPage(QWidget):
         self.dist_host.setSpacing(8)
         dl.addLayout(self.dist_host, 1)
         root.addWidget(dist)
+
+    def _dropped(self, paths):
+        if self.on_files:
+            self.on_files(paths)
+        elif self.on_file and paths:
+            self.on_file(paths[0])
 
     def refresh(self):
         rows = self.db.get_all()
