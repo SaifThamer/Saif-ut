@@ -429,6 +429,21 @@ class ReaderBridge(QObject):
         self.queueChanged.emit()
 
     @Slot()
+    def clearAll(self):
+        """حذف كل الكتب من قائمة القراءة (لا يمس الأرشيف ولا الملفات الأصلية)."""
+        if self._running():
+            self.worker.cancel_event.set()
+        n = len(self.queue)
+        self.queue = []
+        self.cache = {}
+        self.current = None
+        self._close_review()
+        self._set_state(busy=False, progress_text="", status="القائمة فارغة")
+        self.queueChanged.emit()
+        if n:
+            self.app.notify.emit("ok", "حُذفت الكتب", f"حُذف {n} كتاباً من القائمة.")
+
+    @Slot()
     def clearFinished(self):
         """إزالة الكتب المحفوظة والمتخطاة من القائمة (لا تمس الأرشيف)."""
         keep = [it for it in self.queue if it["status"] in (Q_PENDING, Q_CURRENT, Q_FAILED)]
@@ -501,6 +516,8 @@ class ReaderBridge(QObject):
 
     def _on_done(self, res):
         self._set_state(busy=False, progress_text="")
+        if self.current is None or self.queue[self.current]["path"] != res.path:
+            return                      # حُذف الكتاب من القائمة أثناء قراءته
         self.result = res
         rv, doc = res.review, res.doc
         f = rv.fields
@@ -1005,7 +1022,11 @@ class ArchiveBridge(QObject):
     @Slot(int)
     def deleteLetter(self, letter_id):
         """يُستدعى بعد تأكيد المستخدم في الواجهة."""
-        self.app.db.delete_letter(letter_id)
+        try:
+            store.delete_letter(self.app.db.db_path, int(letter_id))
+        except Exception as e:
+            self.app.notify.emit("bad", "تعذر الحذف", str(e))
+            return
         self.app.notify.emit("ok", "تم الحذف", f"حُذف الكتاب رقم {letter_id}.")
         self.app.dataChanged.emit()
 

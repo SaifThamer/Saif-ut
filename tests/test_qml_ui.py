@@ -304,3 +304,55 @@ def test_manual_letter_uses_details_card(qa, monkeypatch):
     shared = QtWidgets.QApplication.clipboard().mimeData().urls()[0].toLocalFile()
     assert shared.endswith(".pdf") and os.path.exists(shared)
     QtWidgets.QApplication.clipboard().clear()
+
+
+def test_queue_remove_and_clear_all(qa):
+    r = qa.reader
+    a, b, c = (_pdf(qa.tmp, f"{n}.pdf", number=f"{i}/ت/2026") for i, n in enumerate("abc", 1))
+    r.add_files([a, b, c])
+    assert r.reviewOpen and [it["status"] for it in r.queueItems] == ["current", "pending", "pending"]
+    r.removeIndex(1)                                    # حذف كتاب بانتظار الحفظ
+    assert [it["name"] for it in r.queueItems] == ["a.pdf", "c.pdf"]
+    r.removeIndex(0)                                    # حذف الكتاب المفتوح يغلق نافذة المراجعة
+    assert not r.reviewOpen and [it["name"] for it in r.queueItems] == ["c.pdf"]
+    r.add_files([a, b])
+    r.clearAll()
+    assert r.queueItems == [] and not r.reviewOpen and r.counts["total"] == 0
+    assert qa.db.count() == 0                           # الأرشيف لم يُمس
+    assert r.add_files([a]) == 1                        # يمكن إضافتها من جديد
+
+
+def test_queue_delete_button_is_clickable(qa):
+    """زر الحذف في القائمة لم يعد مغطّى بمنطقة فتح الكتاب (اتجاه RTL)."""
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtTest import QTest
+    app = QtWidgets.QApplication.instance()
+    w = qa.window
+    w.setProperty("page", "reader")
+    qa.reader.add_files([_pdf(qa.tmp, "a.pdf"), _pdf(qa.tmp, "b.pdf", number="2/ت/2026")], open_first=False)
+    QTest.qWait(300)
+
+    def walk(it):
+        yield it
+        for ch in it.childItems():
+            yield from walk(ch)
+    btns = [o for o in walk(w.contentItem()) if o.objectName() == "queueRemove" and o.isVisible()]
+    assert len(btns) == 2
+    p = btns[1].mapToScene(QPointF(btns[1].width() / 2, btns[1].height() / 2)).toPoint()
+    QTest.mouseClick(w, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, p)
+    app.processEvents()
+    assert [it["name"] for it in qa.reader.queueItems] == ["a.pdf"]
+    assert not qa.reader.reviewOpen                     # لم يُفتح كتاب بدل الحذف
+
+
+def test_archive_delete_allows_readding_file(qa):
+    r = qa.reader
+    a = _pdf(qa.tmp, "a.pdf")
+    r.add_files([a])
+    assert r.commitSave(r.form)["ok"]
+    lid = int(qa.archive.rows[0]["id"])
+    qa.archive.deleteLetter(lid)
+    assert qa.db.count() == 0 and qa.archive.rows == []
+    r.clearAll()
+    assert r.add_files([a]) == 1                        # الملف لم يعد «محفوظاً سابقاً»
+    assert r.commitSave(r.form)["ok"] and qa.db.count() == 1

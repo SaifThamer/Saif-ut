@@ -314,6 +314,14 @@ def save_reviewed(db_path, source_path, record: ReviewedRecord, doc, review=None
     ensure_letters_table(db_path)            # إصلاح إضافي لقاعدة بأعمدة أساسية ناقصة
     sha = sha256_file(source_path)
     with closing(_connect(db_path)) as conn:
+        # سجل ملف يتيم (كتابه حُذف من الأرشيف بإصدار سابق) لا يمنع إعادة الحفظ
+        orphans = [r[0] for r in conn.execute(
+            "SELECT d.id FROM documents d LEFT JOIN letters l ON l.id = d.letter_id "
+            "WHERE d.sha256=? AND l.id IS NULL", (sha,))]
+        for did in orphans:
+            conn.execute("DELETE FROM document_pages WHERE document_id=?", (did,))
+            conn.execute("DELETE FROM documents WHERE id=?", (did,))
+        conn.commit()
         if conn.execute("SELECT 1 FROM documents WHERE sha256=?", (sha,)).fetchone():
             raise StoreError("هذا الملف محفوظ مسبقاً (نفس البصمة SHA-256)")
     stored, created = _copy_original(source_path, sha, db_path)
@@ -430,12 +438,36 @@ def save_manual(db_path, record: ReviewedRecord, letter_id=None, user_confirmed=
     return letter_id
 
 
+def delete_letter(db_path, letter_id):
+    """حذف كتاب من الأرشيف مع سجلات ملفه (فيُسمح بإعادة إضافة الملف لاحقاً).
+    نسخة الملف الأصلي في مجلد الأرشيف تبقى على القرص (لا يُحذف أي ملف)."""
+    with closing(_connect(db_path)) as conn:
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        try:
+            conn.execute("BEGIN")
+            if "documents" in tables:
+                ids = [r[0] for r in conn.execute("SELECT id FROM documents WHERE letter_id=?", (letter_id,))]
+                for did in ids:
+                    conn.execute("DELETE FROM document_pages WHERE document_id=?", (did,))
+                conn.execute("DELETE FROM documents WHERE letter_id=?", (letter_id,))
+            if "extraction_fields" in tables:
+                conn.execute("DELETE FROM extraction_fields WHERE letter_id=?", (letter_id,))
+            if "letters_fts" in tables:
+                conn.execute("DELETE FROM letters_fts WHERE rowid=?", (letter_id,))
+            conn.execute("DELETE FROM letters WHERE id=?", (letter_id,))
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+
+
 def saved_hashes(db_path):
     """بصمات SHA-256 لكل الملفات المحفوظة في الأرشيف (لمنع التكرار)."""
     if schema_version(db_path) < 1:
         return set()
     with closing(_connect(db_path)) as conn:
-        return {r[0] for r in conn.execute("SELECT sha256 FROM documents") if r[0]}
+        return {r[0] for r in conn.execute(
+            "SELECT d.sha256 FROM documents d JOIN letters l ON l.id = d.letter_id") if r[0]}
 
 
 def rebuild_fts(db_path) -> int:

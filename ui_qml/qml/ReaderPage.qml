@@ -96,6 +96,8 @@ PageBase {
                 Item { Layout.fillWidth: true }
                 Btn { kind: "ghost"; compact: true; text: "إزالة المحفوظة من القائمة"; visible: rp.c.saved + rp.c.skipped > 0
                       onClicked: Reader.clearFinished() }
+                Btn { objectName: "queueClearAll"; kind: "danger"; compact: true; text: "حذف الكل"; iconName: "trash"
+                      visible: rp.c.total > 0; onClicked: clearAllDlg.open() }
                 Btn { objectName: "openNext"; kind: "primary"; compact: true; text: "فتح الكتاب التالي"; iconName: "chevron_left"
                       enabled: rp.c.pending > 0 && !Reader.busy && !Reader.reviewOpen; onClicked: Reader.openNext() }
             }
@@ -115,6 +117,14 @@ PageBase {
                     readonly property string st: modelData.status
                     color: st === "current" ? Theme.primarySoft : (qm.containsMouse ? Theme.rowHover : Theme.surfaceAlt)
                     border.color: st === "current" ? Theme.primary : Theme.border
+                    // منطقة فتح الكتاب تحت عناصر الصف، فيستقبل زر الحذف نقرته (كان مغطّى في اتجاه RTL)
+                    MouseArea {
+                        id: qm
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: st === "saved" ? Qt.ArrowCursor : Qt.PointingHandCursor
+                        onClicked: if (st !== "saved") Reader.openIndex(modelData.index)
+                    }
                     RowLayout {
                         anchors.fill: parent
                         anchors.leftMargin: 10
@@ -133,17 +143,9 @@ PageBase {
                         Txt { text: modelData.name; strong: st === "current"; Layout.fillWidth: true }
                         Pill { text: modelData.statusText
                                tone: st === "saved" ? "ok" : st === "failed" ? "bad" : st === "current" ? "primary" : "neutral" }
-                        IconBtn { iconName: "trash"; tip: "إزالة من القائمة"; hoverTint: Theme.bad
+                        IconBtn { objectName: "queueRemove"; iconName: "trash"; tip: "حذف من القائمة"; hoverTint: Theme.bad
                                   visible: st !== "current" || !Reader.busy
                                   onClicked: Reader.removeIndex(modelData.index) }
-                    }
-                    MouseArea {
-                        id: qm
-                        anchors.fill: parent
-                        anchors.leftMargin: 50
-                        hoverEnabled: true
-                        cursorShape: st === "saved" ? Qt.ArrowCursor : Qt.PointingHandCursor
-                        onClicked: if (st !== "saved") Reader.openIndex(modelData.index)
                     }
                     Tip { visible: qm.containsMouse && modelData.error !== ""; text: modelData.error }
                 }
@@ -161,5 +163,15 @@ PageBase {
                 }
             }
         }
+    }
+    Modal {
+        id: clearAllDlg
+        title: "حذف كل الكتب من القائمة"
+        tone: "bad"
+        iconName: "trash"
+        message: "ستُحذف كل الكتب من قائمة القراءة (" + rp.c.total + " كتاب)، والكتب التي لم تُحفظ لن تُحفظ.\nالكتب المحفوظة في الأرشيف والملفات الأصلية على جهازك لا تُمس."
+        acceptText: "حذف الكل"
+        acceptKind: "danger"
+        onAccepted: Reader.clearAll()
     }
 }
