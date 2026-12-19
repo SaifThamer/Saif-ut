@@ -57,7 +57,9 @@ def test_analyze_review_and_save(app_env, monkeypatch):
     page._on_done(res)
     assert page.e_number.text() == "45/ت/2026" and page.e_date.text() == "2026-03-15"
     assert page.rows["document_number"].kind == "ok"
-    assert page.rows["subject"].kind == "warn"            # بلا نموذج: الموضوع ناقص
+    assert page.e_subject.text() == "صيانة المباني"       # الاستخراج السريع بلا نموذج
+    assert page.rows["subject"].kind == "ok"
+    assert page.e_sender.text() == "وزارة التخطيط النموذجية"
     assert page.save_btn.isEnabled()
 
     # رفض التأكيد ← لا حفظ

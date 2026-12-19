@@ -15,7 +15,7 @@ from PyQt5.QtWidgets import (
     QLabel, QPushButton, QLineEdit, QComboBox, QDateEdit, QTextEdit,
     QTableWidget, QTableWidgetItem, QHeaderView, QFileDialog,
     QMessageBox, QStackedWidget, QFrame, QGridLayout, QAbstractItemView,
-    QDialog, QDialogButtonBox, QSizePolicy
+    QDialog, QDialogButtonBox, QSizePolicy, QCheckBox
 )
 
 from database import Database, get_db_path
@@ -671,15 +671,19 @@ class SettingsPage(QWidget):
         self.own_names_edit.setFixedHeight(80)
         self.own_names_edit.setPlaceholderText("مثال:\nوزارة التخطيط\nدائرة الشؤون الإدارية")
         lf.addWidget(self.own_names_edit, 0, 0)
-        lf.addWidget(QLabel("النموذج اللغوي المحلي"), 1, 1)
+        self.use_llm_check = QCheckBox("تحسين الاستخراج بنموذج لغوي محلي (اختياري، أبطأ: ~30–60 ثانية "
+                                       "للكتاب، ويحتاج تثبيت حزمة نموذج)")
+        lf.addWidget(self.use_llm_check, 1, 0, 1, 2)
+        lf.addWidget(QLabel("النموذج اللغوي المحلي"), 2, 1)
         self.local_model_edit = QLineEdit()
         self.local_model_edit.setPlaceholderText(f"افتراضي: {ai_pipeline.DEFAULT_LOCAL_MODEL}")
-        lf.addWidget(self.local_model_edit, 1, 0)
-        hint = QLabel("تُستخدم أسماء جهتنا لتمييز الكتاب الصادر عن الوارد. يعمل النموذج عبر Ollama "
-                      "على هذا الجهاز فقط (127.0.0.1)، ولا يُرسل أي نص أو ملف إلى الإنترنت.")
+        lf.addWidget(self.local_model_edit, 2, 0)
+        hint = QLabel("الاستخراج السريع بالقواعد يعمل دائماً فوراً ودون أي تنزيل. تُستخدم أسماء جهتنا "
+                      "لتمييز الكتاب الصادر عن الوارد. النموذج الاختياري يعمل عبر Ollama على هذا "
+                      "الجهاز فقط (127.0.0.1)، ولا يُرسل أي نص أو ملف إلى الإنترنت.")
         hint.setWordWrap(True)
         hint.setStyleSheet("color:#6B7A99; font-size:12px;")
-        lf.addWidget(hint, 2, 0, 1, 2)
+        lf.addWidget(hint, 3, 0, 1, 2)
         pack_row = QHBoxLayout()
         self.pack_btn = QPushButton("تثبيت حزمة نموذج من مجلد…")
         self.pack_btn.setObjectName("SecondaryBtn")
@@ -688,7 +692,7 @@ class SettingsPage(QWidget):
         self.pack_status = QLabel("")
         self.pack_status.setWordWrap(True)
         pack_row.addWidget(self.pack_status, 1)
-        lf.addLayout(pack_row, 3, 0, 1, 2)
+        lf.addLayout(pack_row, 4, 0, 1, 2)
         layout.addWidget(local_card)
 
         # ----- الاستخراج السحابي (مخفي ما لم يُفعَّل صراحة في config.json)
@@ -761,6 +765,7 @@ class SettingsPage(QWidget):
         self.pack_status.setText(f"✔ ثُبّت النموذج {model} وتم التحقق من بصمات جميع ملفاته.")
         if not self.local_model_edit.text().strip():
             self.local_model_edit.setText(model)
+        self.use_llm_check.setChecked(True)
         self.save_settings()
 
     def _pack_failed(self, msg):
@@ -780,6 +785,7 @@ class SettingsPage(QWidget):
             names = [names]
         self.own_names_edit.setPlainText("\n".join(names))
         self.local_model_edit.setText(cfg.get("local_model", ""))
+        self.use_llm_check.setChecked(bool(cfg.get("use_local_llm")))
         self.api_key_edit.setText(cfg.get("api_key", ""))
         model_id = cfg.get("model", "claude-sonnet-5")
         idx = self.model_combo.findData(model_id)
@@ -794,6 +800,7 @@ class SettingsPage(QWidget):
             "own_org_names": [n.strip() for n in self.own_names_edit.toPlainText().splitlines()
                               if n.strip()],
             "local_model": self.local_model_edit.text().strip(),
+            "use_local_llm": self.use_llm_check.isChecked(),
         })
         app_config.save_config(cfg)
         QMessageBox.information(self, "تم", "تم حفظ الإعدادات بنجاح.")
@@ -895,9 +902,12 @@ class MainWindow(QMainWindow):
                 cfg = app_config.load_config()
                 if not cfg.get("local_model"):
                     cfg["local_model"] = installed
-                    app_config.save_config(cfg)
+                cfg["use_local_llm"] = True     # حزمة مرفقة بالمثبّت = رغبة صريحة في النموذج
+                app_config.save_config(cfg)
         except Exception as e:
             print("تعذر تثبيت حزمة النموذج المرفقة:", e, file=sys.stderr)
+        if not app_config.load_config().get("use_local_llm"):
+            return                        # الوضع السريع: لا حاجة لتشغيل خادم النموذج
         try:
             self.ollama.ensure_running()
         except Exception:

@@ -35,17 +35,19 @@ class FakeClient:
 
 def test_falls_back_to_rules_when_ollama_down(tmp_path):
     path = _pdf(tmp_path)
-    s = pipeline.EngineSettings(model="m:1")
+    s = pipeline.EngineSettings(use_llm=True, model="m:1")
     r = pipeline.analyze(path, s, client=FakeClient(up=False))
     assert not r.used_llm
     assert any("Ollama" in w for w in r.review.warnings)
     assert r.review.fields["document_number"].value == "45/ت/2026"
     assert r.review.fields["document_date"].normalized == "2026-03-15"
-    assert "missing" in r.review.fields["subject"].flags
+    # الاستخراج السريع يملأ بقية الحقول من النص نفسه
+    assert r.review.fields["subject"].value == "صيانة المباني"
+    assert r.review.fields["recipient"].value == "مديرية الحسابات العامة"
 
 
 def test_missing_model_warns(tmp_path):
-    r = pipeline.analyze(_pdf(tmp_path), pipeline.EngineSettings(model="absent:1"),
+    r = pipeline.analyze(_pdf(tmp_path), pipeline.EngineSettings(use_llm=True, model="absent:1"),
                          client=FakeClient(models=["other:1"]))
     assert not r.used_llm and any("غير مثبت" in w for w in r.review.warnings)
 
@@ -61,7 +63,7 @@ def test_llm_path_and_duplicates(tmp_path, monkeypatch):
     def fake_extract(text, model, client=None, num_ctx=8192):
         return ExtractionOutcome(LLMExtraction.model_validate(data), model, 1.0)
     monkeypatch.setattr(pipeline, "extract_fields", fake_extract)
-    s = pipeline.EngineSettings(model="m:1", own_org_names=["وزارة التخطيط النموذجية"])
+    s = pipeline.EngineSettings(use_llm=True, model="m:1", own_org_names=["وزارة التخطيط النموذجية"])
     existing = [ExistingRecord(9, document_number="45/ت/2026", document_date="2026-03-15")]
     stages = []
     r = pipeline.analyze(path, s, existing=existing, client=FakeClient(),
@@ -75,3 +77,15 @@ def test_llm_path_and_duplicates(tmp_path, monkeypatch):
 def test_settings_from_config():
     s = pipeline.EngineSettings.from_config({"own_org_names": "وزارة أ، وزارة ب", "local_model": "x"})
     assert s.own_org_names == ["وزارة أ", "وزارة ب"] and s.model == "x"
+
+
+def test_default_fast_mode_fills_fields_without_llm(tmp_path):
+    """الوضع الافتراضي: لا نموذج لغوي، ومع ذلك تُملأ الحقول من القواعد."""
+    class NoCall:
+        def __getattr__(self, name):
+            raise AssertionError("يجب ألا يُستدعى النموذج في الوضع السريع")
+    r = pipeline.analyze(_pdf(tmp_path), pipeline.EngineSettings(), client=NoCall())
+    assert not r.used_llm
+    f = r.review.fields
+    assert f["recipient"].value and f["subject"].value
+    assert r.review.warnings == [] or not any("Ollama" in w for w in r.review.warnings)

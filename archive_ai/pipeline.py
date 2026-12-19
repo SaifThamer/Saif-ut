@@ -19,7 +19,7 @@ from .extract import ExtractionOutcome, extract_fields
 from .llm import OllamaClient
 from .ocr import TesseractEngine
 from .reader import ReaderOptions, read_document
-from .rules import find_date_candidates, find_number_candidates
+from .heuristics import extract_heuristic, merge
 from .schema import LLMExtraction
 from .validate import DocumentReview, find_duplicates, review_extraction, sha256_file
 
@@ -37,7 +37,7 @@ class EngineSettings:
     tessdata_dir: Optional[str] = None
     ocr_langs: str = "ara+eng"
     read_mode: str = "auto"
-    use_llm: bool = True
+    use_llm: bool = False             # الافتراضي: الاستخراج السريع بالقواعد فقط
 
     @classmethod
     def from_config(cls, cfg: dict):
@@ -46,7 +46,7 @@ class EngineSettings:
             names = [n.strip() for n in names.replace("،", "\n").splitlines() if n.strip()]
         return cls(model=cfg.get("local_model") or DEFAULT_LOCAL_MODEL,
                    ollama_url=cfg.get("ollama_url") or DEFAULT_OLLAMA_URL,
-                   own_org_names=names,
+                   own_org_names=names, use_llm=bool(cfg.get("use_local_llm")),
                    tesseract_cmd=cfg.get("tesseract_cmd") or None,
                    tessdata_dir=cfg.get("tessdata_dir") or None)
 
@@ -87,13 +87,8 @@ class AnalysisResult:
 
 
 def _rules_only(text) -> LLMExtraction:
-    nums = find_number_candidates(text)
-    dates = find_date_candidates(text)
-    return LLMExtraction(document_number=nums[0][0] if nums else None,
-                         document_date=dates[0][0] if dates else None,
-                         sender=None, recipient=None, subject=None, summary="",
-                         document_kind="other", priority=None, department=None,
-                         attachments=None, related_documents=[])
+    """الاستخراج السريع: كل الحقول من تخطيط الكتاب بالقواعد (أجزاء من الثانية، بلا نموذج)."""
+    return extract_heuristic(text)
 
 
 def _model_present(client, model):
@@ -132,17 +127,18 @@ def analyze(path, settings: EngineSettings, existing=(), progress: Optional[Call
         report("llm", 0, 1, "استخراج الحقول بالنموذج المحلي")
         client = client or OllamaClient(settings.ollama_url)
         if not client.is_available():
-            warnings.append("خدمة النموذج المحلي (Ollama) لا تعمل: عُرض الرقم والتاريخ من "
-                            "القواعد فقط، أكمل الحقول يدوياً.")
+            warnings.append("خدمة النموذج المحلي (Ollama) لا تعمل: استُخدم الاستخراج السريع "
+                            "بالقواعد.")
         elif not _model_present(client, settings.model):
-            warnings.append(f"النموذج المحلي «{settings.model}» غير مثبت: عُرض الرقم والتاريخ "
-                            "من القواعد فقط. ثبّت النموذج من حزمة النماذج المرفقة.")
+            warnings.append(f"النموذج المحلي «{settings.model}» غير مثبت: استُخدم الاستخراج "
+                            "السريع بالقواعد.")
         else:
             outcome = extract_fields(text, settings.model, client=client)
             if outcome.error:
                 warnings.append("تعذّر الاستخراج بالنموذج المحلي: " + outcome.error)
             else:
-                ext, used_llm = outcome.data, True
+                # ما تركه النموذج فارغاً يُكمَّل من القواعد (قيم منسوخة حرفياً من النص)
+                ext, used_llm = merge(outcome.data, _rules_only(text)), True
                 warnings.extend(outcome.warnings)
     if cancel_event is not None and cancel_event.is_set():
         raise InterruptedError("أُلغيت المعالجة")

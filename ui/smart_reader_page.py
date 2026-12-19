@@ -450,18 +450,20 @@ class SmartReaderPage(QWidget):
         s = self.settings()
         cmd, tessdata = pipeline.find_tesseract(s)
         ocr_ok = bool(cmd) and os.path.exists(cmd)
-        from archive_ai.llm import OllamaClient
-        try:
-            client = OllamaClient(s.ollama_url)
-            llm_ok = client.is_available() and pipeline._model_present(client, s.model)
-        except Exception:
-            llm_ok = False
-        parts = [("OCR", ocr_ok), (f"النموذج {s.model}", llm_ok)]
+        parts = [("OCR", ocr_ok), ("الاستخراج السريع", True)]
+        if s.use_llm:
+            from archive_ai.llm import OllamaClient
+            try:
+                client = OllamaClient(s.ollama_url)
+                llm_ok = client.is_available() and pipeline._model_present(client, s.model)
+            except Exception:
+                llm_ok = False
+            parts.append((f"النموذج {s.model}", llm_ok))
         self.engine_label.setText("&nbsp;&nbsp;".join(
             f"<span style='color:{'#1E7B45' if ok else '#B3332A'}; font-size:16px'>●</span> {n}"
             for n, ok in parts))
-        self.engine_label.setToolTip("الحالة الحالية للمحركات المحلية. عند تعطل النموذج اللغوي "
-                                     "يُعرض الرقم والتاريخ من القواعد فقط.")
+        self.engine_label.setToolTip("الحالة الحالية للمحركات المحلية. الاستخراج السريع بالقواعد يعمل "
+                                     "دائماً؛ النموذج اللغوي تحسين اختياري من الإعدادات.")
 
     def showEvent(self, e):
         super().showEvent(e)
@@ -538,7 +540,7 @@ class SmartReaderPage(QWidget):
         self.e_attachments.setText(txt("attachments"))
         self.e_related.setText("؛ ".join(f["related_documents"].value or []))
         self.e_summary.setPlainText(txt("summary"))
-        kind = rv.document_type if res.used_llm else None
+        kind = rv.document_type
         self.e_kind.setCurrentIndex(max(0, self.e_kind.findData(kind)))
         self.e_priority.setCurrentIndex(max(0, self.e_priority.findData(f["priority"].value)))
         first = (txt("sender").split() or [""])[0]
@@ -547,8 +549,6 @@ class SmartReaderPage(QWidget):
 
         for key, row in self.rows.items():
             row.set_review(f.get(key))
-        if not res.used_llm:
-            self.rows["document_kind"].set_status("warn", "حدد نوع المستند يدوياً")
 
         self.text_view.setPlainText(doc.text)
         frames = {p.page_no: p.frame_size for p in doc.pages}
@@ -557,7 +557,7 @@ class SmartReaderPage(QWidget):
         methods = sorted({METHOD_LABELS.get(p.method, p.method) for p in doc.pages})
         conf = f"، ثقة OCR {rv.ocr_confidence:.0%}" if rv.ocr_confidence is not None else ""
         model = f"، النموذج {res.outcome.model} ({res.outcome.seconds:.0f} ث)" \
-            if res.used_llm and res.outcome else "، بدون نموذج لغوي"
+            if res.used_llm and res.outcome else "، استخراج سريع بالقواعد"
         n = rv.review_count
         self.summary_label.setText(
             f"<b>{doc.page_count} صفحة</b> — {'، '.join(methods)}{conf}{model}<br>"
