@@ -2,8 +2,16 @@ name: بناء برنامج التثبيت لويندوز
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "نشر ملف التثبيت كإصدار (Release) قابل للتنزيل المباشر"
+        type: boolean
+        default: false
   push:
     branches: [ "main" ]
+
+permissions:
+  contents: write          # لإنشاء الإصدار عند طلبه فقط
 
 jobs:
   build-windows:
@@ -69,3 +77,27 @@ jobs:
         with:
           name: برنامج-التثبيت-الكامل
           path: installer_output/*.exe
+
+      - name: نشر الإصدار (Release) مع ملف exe مباشر
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ver = "2.0.${{ github.run_number }}"
+          New-Item -ItemType Directory -Force release | Out-Null
+          $setup = Get-ChildItem installer_output\*.exe | Select-Object -First 1
+          Copy-Item $setup.FullName "release\ArchiveApp-Setup-$ver.exe"
+          Copy-Item selftest.json "release\selftest-report.json"
+          $hash = (Get-FileHash "release\ArchiveApp-Setup-$ver.exe" -Algorithm SHA256).Hash.ToLower()
+          "$hash  ArchiveApp-Setup-$ver.exe" | Out-File -Encoding ascii release\SHA256SUMS.txt
+          $notes = @"
+          نظام الأرشيف الرسمي $ver — القراءة الذكية للكتب (تعمل دون إنترنت)
+
+          التثبيت: نزّل ArchiveApp-Setup-$ver.exe وشغّله على ويندوز 10/11 (64-bit). لا يحتاج صلاحيات المسؤول ولا إنترنت.
+          إن ظهر تحذير Windows SmartScreen: More info ثم Run anyway (الملف غير موقّع رقمياً).
+
+          النموذج اللغوي غير مضمّن (عدة GB): بدونه يُستخرج رقم الكتاب وتاريخه فقط. راجع docs/USER_GUIDE_AR.md.
+          بصمة الملف SHA-256: $hash
+          تم بناؤه واجتاز الفحص الذاتي آلياً على Windows (selftest-report.json).
+          "@
+          gh release create "v$ver" release\* --target "${{ github.sha }}" --title "الأرشيف الرسمي $ver" --notes "$notes" --prerelease
