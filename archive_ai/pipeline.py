@@ -1,0 +1,159 @@
+# -*- coding: utf-8 -*-
+"""
+خط المعالجة الكامل لمستند واحد: قراءة/OCR ← استخراج محلي ← تحقق ← كشف تكرار.
+لا يحفظ شيئاً؛ الحفظ يتم من الواجهة بعد مراجعة المستخدم (store.save_reviewed).
+
+عند تعذّر تشغيل النموذج اللغوي المحلي (Ollama غير مثبت أو النموذج غير موجود) لا يتوقف
+البرنامج: يُعرض النص المقروء مع ما يجده المستخرج القاعدي (الرقم والتاريخ فقط) وتنبيه واضح.
+"""
+
+import os
+import shutil
+import sys
+import threading
+from dataclasses import dataclass, field
+from typing import Callable, List, Optional
+
+from .arabic import normalize_for_search
+from .extract import ExtractionOutcome, extract_fields
+from .llm import OllamaClient
+from .ocr import TesseractEngine
+from .reader import ReaderOptions, read_document
+from .rules import find_date_candidates, find_number_candidates
+from .schema import LLMExtraction
+from .validate import DocumentReview, find_duplicates, review_extraction, sha256_file
+
+# يُحدَّث بعد تقييم المرحلة 3 (docs/PHASE3_LLM_REPORT_AR.md)
+DEFAULT_LOCAL_MODEL = "qwen3.5:4b"
+DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
+
+
+@dataclass
+class EngineSettings:
+    model: str = DEFAULT_LOCAL_MODEL
+    ollama_url: str = DEFAULT_OLLAMA_URL
+    own_org_names: List[str] = field(default_factory=list)
+    tesseract_cmd: Optional[str] = None
+    tessdata_dir: Optional[str] = None
+    ocr_langs: str = "ara+eng"
+    read_mode: str = "auto"
+    use_llm: bool = True
+
+    @classmethod
+    def from_config(cls, cfg: dict):
+        names = cfg.get("own_org_names") or []
+        if isinstance(names, str):
+            names = [n.strip() for n in names.replace("،", "\n").splitlines() if n.strip()]
+        return cls(model=cfg.get("local_model") or DEFAULT_LOCAL_MODEL,
+                   ollama_url=cfg.get("ollama_url") or DEFAULT_OLLAMA_URL,
+                   own_org_names=names,
+                   tesseract_cmd=cfg.get("tesseract_cmd") or None,
+                   tessdata_dir=cfg.get("tessdata_dir") or None)
+
+
+def app_base_dir():
+    """مجلد البرنامج: بجانب ملف EXE عند التوزيع، أو جذر المستودع عند التطوير."""
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(sys.executable)
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def find_tesseract(settings: EngineSettings):
+    """يبحث عن tesseract والنماذج: الإعداد الصريح ← المجلد المرفق مع البرنامج ← PATH."""
+    base = app_base_dir()
+    exe = "tesseract.exe" if os.name == "nt" else "tesseract"
+    cmd = settings.tesseract_cmd
+    if not cmd:
+        bundled = os.path.join(base, "tesseract", exe)
+        cmd = bundled if os.path.exists(bundled) else shutil.which("tesseract")
+    tessdata = settings.tessdata_dir
+    if not tessdata:
+        for cand in (os.path.join(base, "models", "tessdata"), os.path.join(base, "tessdata")):
+            if os.path.exists(os.path.join(cand, "ara.traineddata")):
+                tessdata = cand
+                break
+    return cmd, tessdata
+
+
+@dataclass
+class AnalysisResult:
+    path: str
+    sha256: str
+    doc: object
+    outcome: Optional[ExtractionOutcome]
+    review: DocumentReview
+    used_llm: bool
+    warnings: List[str] = field(default_factory=list)
+
+
+def _rules_only(text) -> LLMExtraction:
+    nums = find_number_candidates(text)
+    dates = find_date_candidates(text)
+    return LLMExtraction(document_number=nums[0][0] if nums else None,
+                         document_date=dates[0][0] if dates else None,
+                         sender=None, recipient=None, subject=None, summary="",
+                         document_kind="other", priority=None, department=None,
+                         attachments=None, related_documents=[])
+
+
+def _model_present(client, model):
+    try:
+        names = set(client.list_models())
+    except Exception:
+        return True                    # نترك extract_fields يبلّغ عن الخطأ بدقة
+    return model in names or (":" not in model and model + ":latest" in names)
+
+
+def analyze(path, settings: EngineSettings, existing=(), progress: Optional[Callable] = None,
+            cancel_event: Optional[threading.Event] = None, client=None) -> AnalysisResult:
+    """progress(stage, current, total, message)"""
+    def report(stage, cur, total, msg):
+        if progress:
+            progress(stage, cur, total, msg)
+
+    warnings = []
+    report("hash", 0, 1, "حساب بصمة الملف")
+    sha = sha256_file(path)
+
+    cmd, tessdata = find_tesseract(settings)
+    engine = TesseractEngine(langs=settings.ocr_langs, tesseract_cmd=cmd, tessdata_dir=tessdata)
+    if not engine.is_available():
+        warnings.append("محرك OCR (Tesseract) غير موجود: ستُقرأ ملفات PDF النصية فقط.")
+        engine = None
+    doc = read_document(path, engine, ReaderOptions(mode=settings.read_mode),
+                        progress=lambda i, n, st: report("read", i, n, f"قراءة الصفحة {i} من {n}"),
+                        cancel_event=cancel_event)
+    if doc.cancelled:
+        raise InterruptedError("أُلغيت المعالجة")
+    text = doc.text
+
+    outcome, ext, used_llm = None, None, False
+    if settings.use_llm and text.strip():
+        report("llm", 0, 1, "استخراج الحقول بالنموذج المحلي")
+        client = client or OllamaClient(settings.ollama_url)
+        if not client.is_available():
+            warnings.append("خدمة النموذج المحلي (Ollama) لا تعمل: عُرض الرقم والتاريخ من "
+                            "القواعد فقط، أكمل الحقول يدوياً.")
+        elif not _model_present(client, settings.model):
+            warnings.append(f"النموذج المحلي «{settings.model}» غير مثبت: عُرض الرقم والتاريخ "
+                            "من القواعد فقط. ثبّت النموذج من حزمة النماذج المرفقة.")
+        else:
+            outcome = extract_fields(text, settings.model, client=client)
+            if outcome.error:
+                warnings.append("تعذّر الاستخراج بالنموذج المحلي: " + outcome.error)
+            else:
+                ext, used_llm = outcome.data, True
+                warnings.extend(outcome.warnings)
+    if cancel_event is not None and cancel_event.is_set():
+        raise InterruptedError("أُلغيت المعالجة")
+    if ext is None:
+        ext = _rules_only(text)
+    if not text.strip():
+        warnings.append("لم يُستخرج أي نص من الملف.")
+
+    report("validate", 0, 1, "التحقق من الحقول")
+    review = review_extraction(ext, doc, settings.own_org_names)
+    review.duplicates = find_duplicates(sha, review, normalize_for_search(text), existing)
+    review.warnings.extend(warnings)
+    report("done", 1, 1, "اكتمل")
+    return AnalysisResult(path, sha, doc, outcome, review, used_llm, warnings)
