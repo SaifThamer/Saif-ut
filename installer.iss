@@ -10,7 +10,8 @@
 AppId={{B7B0B9C4-4E1E-4C6E-9C6B-ARCHIVE00001}}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
-DefaultDirName={autopf}\{#MyAppName}
+; مجلد التثبيت باسم لاتيني (بعض الأدوات الأصلية لا تدعم المسارات غير اللاتينية على ويندوز)
+DefaultDirName={autopf}\ArchiveApp
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 OutputDir=installer_output

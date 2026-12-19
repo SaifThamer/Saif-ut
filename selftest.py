@@ -41,7 +41,9 @@ def _arabic_font():
 
 def run(out_path):
     report = {"python": sys.version, "frozen": bool(getattr(sys, "frozen", False))}
-    work = tempfile.mkdtemp(prefix="archive_selftest_")
+    # مجلد عمل باسم عربي عمداً: يكشف مشاكل المسارات غير اللاتينية على ويندوز
+    work = os.path.join(tempfile.mkdtemp(prefix="archive_selftest_"), "مجلد اختبار عربي")
+    os.makedirs(work)
     os.environ["ARCHIVE_APP_DATA_DIR"] = os.path.join(work, "data")
 
     def imports():
@@ -75,7 +77,9 @@ def run(out_path):
         text = d.text
         found = [w for w in ("وزارة", "التخطيط", "العدد", "صيانة", "المباني") if w in text]
         if len(found) < 3:
-            raise RuntimeError(f"OCR لم يقرأ النص العربي: {text[:200]!r}")
+            p = d.pages[0]
+            raise RuntimeError(f"OCR لم يقرأ النص العربي: {text[:200]!r} — method={p.method} "
+                               f"error={p.error!r} warnings={p.warnings!r}")
         return {"tesseract": eng.version(), "tessdata": tessdata, "found_words": found,
                 "ocr_confidence": d.ocr_confidence}
     _check(report, "ocr", ocr)

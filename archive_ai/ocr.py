@@ -12,7 +12,6 @@ import io
 import os
 import shutil
 import subprocess
-import tempfile
 from dataclasses import dataclass, field
 from typing import List, Optional
 
@@ -120,23 +119,25 @@ class TesseractEngine(OCREngine):
     def recognize(self, gray):
         if not self.is_available():
             raise OCRError("محرك Tesseract غير مثبت أو مساره غير صحيح.")
-        fd, path = tempfile.mkstemp(suffix=".png")
-        os.close(fd)
+        # الصورة تُمرَّر عبر stdin، ومجلد النماذج بمسار نسبي من مجلد العمل: Tesseract على ويندوز
+        # لا يفتح المسارات غير اللاتينية (مثل مجلد تثبيت أو اسم مستخدم عربي)، وكذلك cv2.imwrite.
+        ok, png = cv2.imencode(".png", gray)
+        if not ok:
+            raise OCRError("تعذر ترميز صورة الصفحة.")
+        args = [self.cmd, "stdin", "stdout", "-l", self.langs, "--psm", str(self.psm),
+                "--oem", "1", "-c", "tessedit_create_tsv=1"]
+        cwd = None
+        if self.tessdata_dir:
+            td = os.path.abspath(self.tessdata_dir)
+            cwd = os.path.dirname(td)
+            args[1:1] = ["--tessdata-dir", os.path.basename(td)]
+        env = dict(os.environ, OMP_THREAD_LIMIT=os.environ.get("OMP_THREAD_LIMIT", "1"))
+        kwargs = {"creationflags": 0x08000000} if os.name == "nt" else {}   # بلا نافذة سوداء
         try:
-            cv2.imwrite(path, gray)
-            args = [self.cmd, path, "stdout", "-l", self.langs, "--psm", str(self.psm),
-                    "--oem", "1", "-c", "tessedit_create_tsv=1"]
-            if self.tessdata_dir:
-                args[1:1] = ["--tessdata-dir", self.tessdata_dir]
-            env = dict(os.environ, OMP_THREAD_LIMIT=os.environ.get("OMP_THREAD_LIMIT", "1"))
-            proc = subprocess.run(args, capture_output=True, timeout=self.timeout, env=env)
+            proc = subprocess.run(args, input=png.tobytes(), capture_output=True,
+                                  timeout=self.timeout, env=env, cwd=cwd, **kwargs)
         except subprocess.TimeoutExpired:
             raise OCRError("انتهت مهلة OCR لهذه الصفحة.")
-        finally:
-            try:
-                os.remove(path)
-            except OSError:
-                pass
         out = proc.stdout.decode("utf-8", "ignore")
         err = proc.stderr.decode("utf-8", "ignore")
         if proc.returncode != 0 or not out.startswith("level\t"):
