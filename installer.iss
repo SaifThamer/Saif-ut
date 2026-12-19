@@ -3,7 +3,7 @@
 ; أو استخدمه تلقائيًا عبر GitHub Actions الموجود في .github/workflows/build-windows.yml
 
 #define MyAppName "نظام الأرشيف الرسمي"
-#define MyAppVersion "1.0"
+#define MyAppVersion "2.0"
 #define MyAppExeName "الأرشيف_الرسمي.exe"
 
 [Setup]
@@ -15,8 +15,9 @@ DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 OutputDir=installer_output
 OutputBaseFilename=تثبيت_الارشيف_الرسمي
-Compression=lzma
+Compression=lzma2
 SolidCompression=yes
+DiskSpanning=no
 ArchitecturesInstallIn64BitMode=x64
 PrivilegesRequired=lowest
 WizardStyle=modern
@@ -28,7 +29,11 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "إنشاء اختصار على سطح المكتب"; GroupDescription: "اختصارات إضافية:"
 
 [Files]
-Source: "dist\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+; البرنامج بنمط onedir: ملف EXE + _internal + tesseract + models\tessdata + ollama
+Source: "dist\الأرشيف_الرسمي\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; حزمة النموذج اللغوي (اختيارية، عدة GB) لا تُضم داخل المثبت: إن وُجد مجلد model_pack بجانب
+; ملف التثبيت (مثلاً على USB) يُنسخ كما هو، ويتحقق البرنامج من بصمات ملفاته عند أول تشغيل.
+Source: "{src}\model_pack\*"; DestDir: "{app}\model_pack"; Flags: external recursesubdirs createallsubdirs skipifsourcedoesntexist
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

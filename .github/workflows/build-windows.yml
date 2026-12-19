@@ -8,6 +8,10 @@ on:
 jobs:
   build-windows:
     runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      PYTHONUTF8: "1"
+      APP_NAME: "الأرشيف_الرسمي"
 
     steps:
       - name: تنزيل الكود
@@ -16,16 +20,35 @@ jobs:
       - name: تجهيز بايثون
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.13"
 
-      - name: تثبيت المتطلبات
+      - name: تثبيت المتطلبات (إصدارات مثبتة)
         run: |
-          pip install -r requirements.txt
-          pip install pyinstaller
+          pip install -r requirements.txt -r requirements-ai.txt -r requirements-build.txt
 
-      - name: بناء ملف exe واحد
+      - name: الاختبارات
+        run: python -m pytest -q tests
+
+      - name: ذاكرة مؤقتة لمكونات التشغيل (Tesseract / Ollama / tessdata)
+        uses: actions/cache@v4
+        with:
+          path: build/cache
+          key: runtime-${{ hashFiles('models/MANIFEST.json') }}
+
+      - name: بناء البرنامج (مجلد واحد onedir)
         run: |
-          pyinstaller --onefile --windowed --name "الأرشيف_الرسمي" main.py
+          pyinstaller --noconfirm --onedir --windowed --name "$env:APP_NAME" `
+            --exclude-module paddle --exclude-module paddleocr --exclude-module pytest main.py
+
+      - name: إرفاق Tesseract و tessdata و Ollama (مع التحقق من البصمات)
+        run: python tools/fetch_windows_runtime.py --dist "dist/$env:APP_NAME" --cache build/cache
+
+      - name: الفحص الذاتي للنسخة المبنية (OCR حقيقي + تشغيل Ollama + قاعدة بيانات)
+        run: |
+          $exe = "dist/$env:APP_NAME/$env:APP_NAME.exe"
+          $p = Start-Process -FilePath $exe -ArgumentList "--self-test", "$PWD\selftest.json" -Wait -PassThru
+          Get-Content selftest.json -Encoding UTF8
+          if ($p.ExitCode -ne 0) { throw "فشل الفحص الذاتي" }
 
       - name: تثبيت Inno Setup
         run: choco install innosetup -y
@@ -34,11 +57,12 @@ jobs:
         run: |
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
 
-      - name: رفع ملف exe المباشر (بدون تثبيت)
+      - name: رفع تقرير الفحص الذاتي
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: الأرشيف_الرسمي-exe-مباشر
-          path: dist/الأرشيف_الرسمي.exe
+          name: selftest-report
+          path: selftest.json
 
       - name: رفع برنامج التثبيت الكامل
         uses: actions/upload-artifact@v4

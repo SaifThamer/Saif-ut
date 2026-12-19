@@ -15,6 +15,7 @@ pytestmark = pytest.mark.skipif(NASKH is None, reason="خط عربي غير مت
 @pytest.fixture
 def app_env(tmp_path, monkeypatch):
     monkeypatch.setenv("ARCHIVE_APP_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("ARCHIVE_APP_NO_OLLAMA_AUTOSTART", "1")
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
     import config
     cfg = config.load_config()

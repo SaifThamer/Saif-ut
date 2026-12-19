@@ -1,0 +1,126 @@
+# -*- coding: utf-8 -*-
+"""
+فحص ذاتي لنسخة البرنامج المبنية (يُشغَّل في GitHub Actions على ويندوز بعد البناء، ويمكن
+تشغيله على جهاز المستخدم للتشخيص):
+
+    الأرشيف_الرسمي.exe --self-test <مسار ملف التقرير JSON>
+
+يتحقق فعلياً — لا يفترض — من:
+  1) استيراد مكتبات المحرك داخل الحزمة؛
+  2) تشغيل Tesseract المرفق وقراءة صفحة عربية مولدة محلياً (OCR حقيقي)؛
+  3) تشغيل خادم Ollama المرفق على 127.0.0.1 بمجلد نماذج مؤقت ثم إيقافه؛
+  4) إنشاء قاعدة بيانات مؤقتة وترحيلها وحفظ سجل مُراجَع.
+لا يتصل بأي خادم خارجي.
+"""
+
+import json
+import os
+import sys
+import tempfile
+import time
+import traceback
+
+
+def _check(report, name, fn):
+    t = time.time()
+    try:
+        detail = fn()
+        report[name] = {"ok": True, "detail": detail, "seconds": round(time.time() - t, 2)}
+    except Exception as e:
+        report[name] = {"ok": False, "error": f"{type(e).__name__}: {e}",
+                        "trace": traceback.format_exc()[-2000:]}
+
+
+def _arabic_font():
+    for cand in (os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts", "arial.ttf"),
+                 "/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf"):
+        if os.path.exists(cand):
+            return cand
+    raise RuntimeError("لا يوجد خط عربي للاختبار")
+
+
+def run(out_path):
+    report = {"python": sys.version, "frozen": bool(getattr(sys, "frozen", False))}
+    work = tempfile.mkdtemp(prefix="archive_selftest_")
+    os.environ["ARCHIVE_APP_DATA_DIR"] = os.path.join(work, "data")
+
+    def imports():
+        import cv2, numpy, pydantic, pymupdf          # noqa: F401
+        from archive_ai import __version__
+        return {"archive_ai": __version__, "pymupdf": pymupdf.VersionBind,
+                "opencv": cv2.__version__, "numpy": numpy.__version__}
+    _check(report, "imports", imports)
+
+    def ocr():
+        import pymupdf
+        from archive_ai import pipeline
+        from archive_ai.ocr import TesseractEngine
+        from archive_ai.reader import ReaderOptions, read_document
+        font = _arabic_font()
+        pdf = os.path.join(work, "scan.pdf")
+        doc = pymupdf.open()
+        page = doc.new_page(width=595, height=842)
+        page.insert_htmlbox(
+            pymupdf.Rect(60, 60, 540, 400),
+            '<div dir="rtl" style="font-family:F; font-size:16pt">'
+            "<p>وزارة التخطيط</p><p>العدد: 45/ت/2026</p><p>م/ صيانة المباني</p></div>",
+            css="@font-face{font-family:F;src:url(%s);}" % os.path.basename(font),
+            archive=pymupdf.Archive(os.path.dirname(font)))
+        doc.save(pdf)
+        cmd, tessdata = pipeline.find_tesseract(pipeline.EngineSettings())
+        eng = TesseractEngine(tesseract_cmd=cmd, tessdata_dir=tessdata)
+        if not eng.is_available():
+            raise RuntimeError(f"tesseract غير موجود (cmd={cmd})")
+        d = read_document(pdf, eng, ReaderOptions(mode="force_ocr"))
+        text = d.text
+        found = [w for w in ("وزارة", "التخطيط", "العدد", "صيانة", "المباني") if w in text]
+        if len(found) < 3:
+            raise RuntimeError(f"OCR لم يقرأ النص العربي: {text[:200]!r}")
+        return {"tesseract": eng.version(), "tessdata": tessdata, "found_words": found,
+                "ocr_confidence": d.ocr_confidence}
+    _check(report, "ocr", ocr)
+
+    def ollama():
+        from archive_ai import ollama_runtime, pipeline
+        rt = ollama_runtime.OllamaRuntime(pipeline.app_base_dir(), port=11499,
+                                          models=os.path.join(work, "models"))
+        exe = ollama_runtime.find_ollama(pipeline.app_base_dir())
+        if not exe:
+            raise RuntimeError("ollama غير مرفق")
+        try:
+            if not rt.ensure_running(timeout=60):
+                raise RuntimeError("لم يبدأ خادم Ollama")
+            return {"exe": exe, "version": rt.client.version(), "models": rt.client.list_models()}
+        finally:
+            rt.stop()
+    _check(report, "ollama", ollama)
+
+    def database():
+        import paths
+        from database import Database
+        from archive_ai import store
+        from archive_ai.models import DocumentText, PageText
+        os.makedirs(paths.get_data_dir(), exist_ok=True)
+        db = Database()
+        db.add_letter("1", "وزارة", "وزارة المالية", "2026-01-01", "قديم", "")
+        backup = store.migrate(db.db_path)
+        src = os.path.join(work, "in.pdf")
+        with open(src, "wb") as f:
+            f.write(b"%PDF-1.4 selftest")
+        doc = DocumentText(source_path=src, file_type="pdf", page_count=1,
+                           pages=[PageText(page_no=1, method="text_layer", text="نص")])
+        lid = store.save_reviewed(db.db_path, src, store.ReviewedRecord(
+            letter_number="2", letter_date="2026-01-02", sender_name="جهة"), doc,
+            user_confirmed=True)
+        return {"db": db.db_path, "backup": os.path.basename(backup), "count": db.count(),
+                "new_id": lid, "fts": store.has_fts(db.db_path)}
+    _check(report, "database", database)
+
+    report["ok"] = all(v.get("ok") for k, v in report.items() if isinstance(v, dict))
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(report, f, ensure_ascii=False, indent=2)
+    return 0 if report["ok"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(run(sys.argv[1] if len(sys.argv) > 1 else "selftest.json"))

@@ -6,30 +6,76 @@
       "tested_version": "5.3.4",
       "languages": "ara+eng",
       "models": [
-        {"file": "ara.traineddata", "variant": "tessdata_best",
-         "source": "https://github.com/tesseract-ocr/tessdata_best (main)",
-         "sha256": "ab9d157d8e38ca00e7e39c7d5363a5239e053f5b0dbdb3167dde9d8124335896",
-         "size_bytes": 12603724, "license": "Apache-2.0"},
-        {"file": "eng.traineddata", "variant": "tessdata_best",
-         "source": "https://github.com/tesseract-ocr/tessdata_best (main)",
-         "sha256": "8280aed0782fe27257a68ea10fe7ef324ca0f8d85bd2fd145d1c2b560bcb66ba",
-         "size_bytes": 15400601, "license": "Apache-2.0"}
+        {
+          "file": "ara.traineddata",
+          "variant": "tessdata_best",
+          "source": "https://github.com/tesseract-ocr/tessdata_best @ e12c65a9",
+          "sha256": "ab9d157d8e38ca00e7e39c7d5363a5239e053f5b0dbdb3167dde9d8124335896",
+          "size_bytes": 12603724,
+          "license": "Apache-2.0",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/e12c65a915945e4c28e237a9b52bc4a8f39a0cec/ara.traineddata"
+        },
+        {
+          "file": "eng.traineddata",
+          "variant": "tessdata_best",
+          "source": "https://github.com/tesseract-ocr/tessdata_best @ e12c65a9",
+          "sha256": "8280aed0782fe27257a68ea10fe7ef324ca0f8d85bd2fd145d1c2b560bcb66ba",
+          "size_bytes": 15400601,
+          "license": "Apache-2.0",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/e12c65a915945e4c28e237a9b52bc4a8f39a0cec/eng.traineddata"
+        }
       ]
     },
     "paddleocr_optional": {
       "status": "مُختبر، غير مفعّل افتراضياً",
-      "tested_versions": {"paddleocr": "3.8.0", "paddlepaddle": "3.3.1"},
+      "tested_versions": {
+        "paddleocr": "3.8.0",
+        "paddlepaddle": "3.3.1"
+      },
       "models": [
-        {"name": "PP-OCRv5_server_det",
-         "source": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv5_server_det_infer.tar",
-         "sha256_tar": "22a33e0ba6a21425ea4192da03bf4395c9a0c67902bd924b7328fc859073045d", "license": "Apache-2.0"},
-        {"name": "PP-OCRv5_mobile_det",
-         "source": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv5_mobile_det_infer.tar",
-         "sha256_tar": "50446e5d01ac2a73d5319c89513281f6578414c888c602f9af13f93feefffc58", "license": "Apache-2.0"},
-        {"name": "arabic_PP-OCRv5_mobile_rec",
-         "source": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/arabic_PP-OCRv5_mobile_rec_infer.tar",
-         "sha256_tar": "a25c1f96cd0cda485b942851b5afb4a95bc4041a56c295bb4439190d53ee0a14", "license": "Apache-2.0"}
+        {
+          "name": "PP-OCRv5_server_det",
+          "source": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv5_server_det_infer.tar",
+          "sha256_tar": "22a33e0ba6a21425ea4192da03bf4395c9a0c67902bd924b7328fc859073045d",
+          "license": "Apache-2.0"
+        },
+        {
+          "name": "PP-OCRv5_mobile_det",
+          "source": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv5_mobile_det_infer.tar",
+          "sha256_tar": "50446e5d01ac2a73d5319c89513281f6578414c888c602f9af13f93feefffc58",
+          "license": "Apache-2.0"
+        },
+        {
+          "name": "arabic_PP-OCRv5_mobile_rec",
+          "source": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/arabic_PP-OCRv5_mobile_rec_infer.tar",
+          "sha256_tar": "a25c1f96cd0cda485b942851b5afb4a95bc4041a56c295bb4439190d53ee0a14",
+          "license": "Apache-2.0"
+        }
       ]
+    }
+  },
+  "windows_runtime": {
+    "_note": "تُنزَّل أثناء بناء نسخة ويندوز وتُطابق بصمتها قبل الاستخدام (tools/fetch_windows_runtime.py).",
+    "tesseract": {
+      "version": "5.4.0.20240606",
+      "build": "UB-Mannheim (Windows x64)",
+      "url": "https://github.com/UB-Mannheim/tesseract/releases/download/v5.4.0.20240606/tesseract-ocr-w64-setup-5.4.0.20240606.exe",
+      "sha256": "c885fff6998e0608ba4bb8ab51436e1c6775c2bafc2559a19b423e18678b60c9",
+      "size_bytes": 50175248,
+      "license": "Apache-2.0",
+      "note": "اختُبرت الدقة على Linux بالإصدار 5.3.4؛ نسخة ويندوز 5.4.0 يجب إعادة قياسها على عينات حقيقية"
+    },
+    "ollama": {
+      "version": "0.40.24",
+      "url": "https://github.com/ollama/ollama/releases/download/v0.40.24/ollama-windows-amd64.zip",
+      "sha256": "facd06d85ff7375a14e8f32a0b32295357a8325500090b7768ab3d3b05dbda7d",
+      "size_bytes": 1784363396,
+      "license": "MIT",
+      "cpu_only_exclude": [
+        "lib/ollama/cuda_v12/",
+        "lib/ollama/cuda_v13/"
+      ],
+      "note": "مكتبات CUDA تمثل ~2.3GB غير مضغوطة؛ تُستبعد في النسخة الافتراضية (CPU + Vulkan) فيصبح الحجم ~100MB"
     }
   }
 }

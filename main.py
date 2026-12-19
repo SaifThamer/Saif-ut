@@ -24,6 +24,8 @@ import config as app_config
 import ai_extract
 from ui.smart_reader_page import SmartReaderPage
 from archive_ai import pipeline as ai_pipeline
+from archive_ai import model_pack, ollama_runtime
+import threading
 
 SENDER_TYPES = ["وزارة", "هيئة", "مديرية", "قسم", "شعبة", "وحدة"]
 AI_MODELS = [
@@ -51,6 +53,26 @@ class ExtractWorker(QThread):
             data = ai_extract.extract_letter_data(self.api_key, self.file_path, self.model)
             self.finished_ok.emit(data)
         except ai_extract.ExtractionError as e:
+            self.failed.emit(str(e))
+        except Exception as e:
+            self.failed.emit(f"خطأ غير متوقع: {e}")
+
+
+class PackInstallWorker(QThread):
+    progress = pyqtSignal(str)
+    finished_ok = pyqtSignal(str)
+    failed = pyqtSignal(str)
+
+    def __init__(self, pack_dir):
+        super().__init__()
+        self.pack_dir = pack_dir
+
+    def run(self):
+        try:
+            model = model_pack.install_pack(self.pack_dir, ollama_runtime.models_dir(),
+                                            progress=self.progress.emit)
+            self.finished_ok.emit(model)
+        except model_pack.PackError as e:
             self.failed.emit(str(e))
         except Exception as e:
             self.failed.emit(f"خطأ غير متوقع: {e}")
@@ -645,6 +667,15 @@ class SettingsPage(QWidget):
         hint.setWordWrap(True)
         hint.setStyleSheet("color:#6B7A99; font-size:12px;")
         lf.addWidget(hint, 2, 0, 1, 2)
+        pack_row = QHBoxLayout()
+        self.pack_btn = QPushButton("تثبيت حزمة نموذج من مجلد…")
+        self.pack_btn.setObjectName("SecondaryBtn")
+        self.pack_btn.clicked.connect(self.install_pack)
+        pack_row.addWidget(self.pack_btn)
+        self.pack_status = QLabel("")
+        self.pack_status.setWordWrap(True)
+        pack_row.addWidget(self.pack_status, 1)
+        lf.addLayout(pack_row, 3, 0, 1, 2)
         layout.addWidget(local_card)
 
         # ----- الاستخراج السحابي (مخفي ما لم يُفعَّل صراحة في config.json)
@@ -694,6 +725,35 @@ class SettingsPage(QWidget):
         layout.addLayout(save_row)
 
         layout.addStretch()
+
+    def install_pack(self):
+        folder = QFileDialog.getExistingDirectory(self, "اختر مجلد حزمة النموذج (يحتوي pack.json)")
+        if not folder:
+            return
+        try:
+            meta = model_pack.read_pack(folder)
+        except model_pack.PackError as e:
+            QMessageBox.warning(self, "حزمة غير صالحة", str(e))
+            return
+        self.pack_btn.setEnabled(False)
+        self.pack_status.setText(f"تثبيت {meta['model']} ({meta.get('total_bytes', 0) / 1e9:.1f} GB)…")
+        self._pack_worker = PackInstallWorker(folder)
+        self._pack_worker.progress.connect(self.pack_status.setText)
+        self._pack_worker.finished_ok.connect(self._pack_done)
+        self._pack_worker.failed.connect(self._pack_failed)
+        self._pack_worker.start()
+
+    def _pack_done(self, model):
+        self.pack_btn.setEnabled(True)
+        self.pack_status.setText(f"✔ ثُبّت النموذج {model} وتم التحقق من بصمات جميع ملفاته.")
+        if not self.local_model_edit.text().strip():
+            self.local_model_edit.setText(model)
+        self.save_settings()
+
+    def _pack_failed(self, msg):
+        self.pack_btn.setEnabled(True)
+        self.pack_status.setText("")
+        QMessageBox.warning(self, "فشل التثبيت", msg)
 
     def _toggle_key_visibility(self, checked):
         self.api_key_edit.setEchoMode(QLineEdit.Normal if checked else QLineEdit.Password)
@@ -809,6 +869,34 @@ class MainWindow(QMainWindow):
 
         self.switch_page(1)
 
+        # تشغيل خادم النموذج المحلي المرفق (إن وُجد) في الخلفية دون تجميد الواجهة
+        self.ollama = ollama_runtime.OllamaRuntime(ai_pipeline.app_base_dir())
+        threading.Thread(target=self._start_ollama, daemon=True).start()
+
+    def _start_ollama(self):
+        if os.environ.get("ARCHIVE_APP_NO_OLLAMA_AUTOSTART"):
+            return
+        try:
+            installed = ollama_runtime.install_bundled_pack(ai_pipeline.app_base_dir())
+            if installed:
+                cfg = app_config.load_config()
+                if not cfg.get("local_model"):
+                    cfg["local_model"] = installed
+                    app_config.save_config(cfg)
+        except Exception as e:
+            print("تعذر تثبيت حزمة النموذج المرفقة:", e, file=sys.stderr)
+        try:
+            self.ollama.ensure_running()
+        except Exception:
+            pass                          # تظهر الحالة في صفحة القراءة الذكية
+
+    def closeEvent(self, event):
+        try:
+            self.ollama.stop()
+        except Exception:
+            pass
+        super().closeEvent(event)
+
     def switch_page(self, index):
         self.stack.setCurrentIndex(index)
         for i, btn in enumerate(self.nav_buttons):
@@ -829,6 +917,9 @@ class MainWindow(QMainWindow):
 
 
 def main():
+    if len(sys.argv) >= 2 and sys.argv[1] == "--self-test":
+        import selftest
+        sys.exit(selftest.run(sys.argv[2] if len(sys.argv) > 2 else "selftest.json"))
     app = QApplication(sys.argv)
     app.setLayoutDirection(Qt.RightToLeft)
     app.setStyleSheet(APP_STYLESHEET)
