@@ -21,7 +21,7 @@ from PIL import Image, ImageOps
 from .arabic import detect_language
 from .models import DocumentText, PageText, TextLine
 from .ocr import OCREngine, TesseractEngine
-from .pdf_text import assess_text_layer, extract_page_text, image_coverage
+from .pdf_text import assess_text_layer, extract_page_lines, image_coverage
 from .preprocess import PreprocessOptions, preprocess
 
 Image.MAX_IMAGE_PIXELS = 250_000_000   # يسمح بالمسح الكبير ويمنع «قنابل» الصور
@@ -99,7 +99,8 @@ def _ocr_page(rgb, page_no, engine, opts):
     return PageText(
         page_no=page_no, method="ocr", text=result.text,
         lines=[TextLine(text=l.text, confidence=l.conf, bbox=l.bbox) for l in result.lines],
-        ocr_confidence=result.mean_conf, deskew_angle=angle, ocr_engine=engine.name)
+        ocr_confidence=result.mean_conf, deskew_angle=angle, ocr_engine=engine.name,
+        frame_size=(float(gray.shape[1]), float(gray.shape[0])))
 
 
 def read_document(path, engine: Optional[OCREngine] = None,
@@ -180,14 +181,16 @@ def read_document(path, engine: Optional[OCREngine] = None,
 def _read_pdf_page(page, page_no, engine, opts, stage):
     warnings = []
     if opts.mode != "force_ocr":
-        text, lines = extract_page_text(page)
+        boxed = extract_page_lines(page)
+        text = "\n".join(t for t, _ in boxed)
         ok, reason = assess_text_layer(text, image_coverage(page))
         if ok or opts.mode == "text_only":
             warns = [] if ok else [reason]
             if "\ufffd" in text:
                 warns.append("بعض المحارف في طبقة النص غير قابلة للقراءة (�) — راجع النص أو أعد القراءة بـ OCR")
             return PageText(page_no=page_no, method="text_layer", text=text,
-                            lines=[TextLine(text=l) for l in lines], warnings=warns)
+                            lines=[TextLine(text=t, bbox=b) for t, b in boxed], warnings=warns,
+                            frame_size=(page.rect.width, page.rect.height))
         warnings.append(reason + " → استخدام OCR")
     stage("ocr")
     rgb, _ = _render_pdf_page(page, opts.render_dpi, opts.max_render_pixels)

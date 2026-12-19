@@ -24,6 +24,9 @@ class PageText(BaseModel):
     language: Optional[str] = None
     deskew_angle: Optional[float] = None     # الزاوية المصححة بالدرجات
     ocr_engine: Optional[str] = None
+    # أبعاد الإطار الذي تُقاس به bbox للأسطر: نقاط الصفحة (طبقة النص) أو بكسلات الصورة
+    # بعد المعالجة (OCR). تُستخدم لتظليل مصدر الحقل على معاينة الصفحة (تقريبياً عند التدوير).
+    frame_size: Optional[Tuple[float, float]] = None
     seconds: float = 0.0
     warnings: List[str] = Field(default_factory=list)
     error: Optional[str] = None

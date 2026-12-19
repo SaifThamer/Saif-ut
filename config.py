@@ -11,6 +11,14 @@ CONFIG_FILE = paths.CONFIG_NAME
 DEFAULT_CONFIG = {
     "api_key": "",
     "model": "claude-sonnet-5",
+    # الاستخراج السحابي (Anthropic) معطّل ومخفي افتراضياً؛ الكود باقٍ ولا يُستدعى إلا إن فُعّل صراحة
+    "cloud_ai_enabled": False,
+    # المحرك المحلي (archive_ai) — لا يتصل بأي خادم خارجي
+    "local_model": "",            # فارغ = النموذج الافتراضي في archive_ai.pipeline
+    "own_org_names": [],          # أسماء جهتنا: لتمييز الصادر عن الوارد
+    "ollama_url": "http://127.0.0.1:11434",
+    "tesseract_cmd": "",
+    "tessdata_dir": "",
 }
 
 

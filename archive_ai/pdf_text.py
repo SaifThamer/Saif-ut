@@ -143,13 +143,22 @@ def _join(seq):
     return "".join(g.c + g.marks for g in seq)
 
 
+def extract_page_lines(page):
+    """يرجع [(نص السطر، (x0, y0, x1, y1) بنقاط الصفحة)] من طبقة النص فقط."""
+    out = []
+    for items in _group_lines(_collect_glyphs(page)):
+        text = clean_text(_order_line(items))
+        if text:
+            size = max(g.size for g in items)
+            y = items[0].y
+            out.append((text, (min(g.x0 for g in items), y - size, max(g.x1 for g in items),
+                               y + 0.3 * size)))
+    return out
+
+
 def extract_page_text(page):
     """يرجع (النص، قائمة الأسطر) لصفحة PDF من طبقة النص فقط."""
-    glyphs = _collect_glyphs(page)
-    if not glyphs:
-        return "", []
-    lines = [clean_text(_order_line(items)) for items in _group_lines(glyphs)]
-    lines = [ln for ln in lines if ln]
+    lines = [t for t, _ in extract_page_lines(page)]
     return "\n".join(lines), lines
 
 

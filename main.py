@@ -22,6 +22,8 @@ from database import Database, get_db_path
 from styles import APP_STYLESHEET
 import config as app_config
 import ai_extract
+from ui.smart_reader_page import SmartReaderPage
+from archive_ai import pipeline as ai_pipeline
 
 SENDER_TYPES = ["وزارة", "هيئة", "مديرية", "قسم", "شعبة", "وحدة"]
 AI_MODELS = [
@@ -127,7 +129,7 @@ class AddLetterPage(QWidget):
         self.title_label.setObjectName("PageTitle")
         layout.addWidget(self.title_label)
 
-        subtitle = QLabel("أدخل تفاصيل الكتاب يدويًا، أو استخرجها تلقائيًا من صورة / PDF ثم راجعها قبل الحفظ")
+        subtitle = QLabel("أدخل تفاصيل الكتاب يدويًا — أو استخدم صفحة «القراءة الذكية للكتب» لاستخراجها محلياً من صورة / PDF")
         subtitle.setObjectName("PageSubtitle")
         layout.addWidget(subtitle)
 
@@ -144,6 +146,9 @@ class AddLetterPage(QWidget):
         self.extract_btn.clicked.connect(self.import_from_file)
         ai_row.addWidget(self.extract_btn)
         layout.addWidget(ai_card)
+        # الاستخراج السحابي معطّل افتراضياً (لا إرسال للمستندات خارج الجهاز)؛ البديل المحلي
+        # في صفحة «القراءة الذكية للكتب».
+        ai_card.setVisible(bool(app_config.load_config().get("cloud_ai_enabled")))
 
         card = QFrame()
         card.setObjectName("Card")
@@ -225,6 +230,8 @@ class AddLetterPage(QWidget):
 
     def import_from_file(self):
         cfg = app_config.load_config()
+        if not cfg.get("cloud_ai_enabled"):
+            return          # الاستخراج السحابي معطّل: لا يُرسل أي ملف خارج الجهاز
         api_key = cfg.get("api_key", "").strip()
         if not api_key:
             QMessageBox.warning(
@@ -614,10 +621,36 @@ class SettingsPage(QWidget):
         title.setObjectName("PageTitle")
         layout.addWidget(title)
 
-        subtitle = QLabel("إعداد مفتاح الذكاء الاصطناعي (Anthropic API) المستخدم في الاستخراج التلقائي للبيانات")
+        subtitle = QLabel("إعدادات القراءة الذكية المحلية (تعمل على هذا الجهاز دون إنترنت)")
         subtitle.setObjectName("PageSubtitle")
         layout.addWidget(subtitle)
 
+        # ----- المحرك المحلي
+        local_card = QFrame()
+        local_card.setObjectName("Card")
+        lf = QGridLayout(local_card)
+        lf.setContentsMargins(24, 20, 24, 20)
+        lf.setSpacing(10)
+        lf.addWidget(QLabel("أسماء جهتنا\n(سطر لكل اسم)"), 0, 1)
+        self.own_names_edit = QTextEdit()
+        self.own_names_edit.setFixedHeight(80)
+        self.own_names_edit.setPlaceholderText("مثال:\nوزارة التخطيط\nدائرة الشؤون الإدارية")
+        lf.addWidget(self.own_names_edit, 0, 0)
+        lf.addWidget(QLabel("النموذج اللغوي المحلي"), 1, 1)
+        self.local_model_edit = QLineEdit()
+        self.local_model_edit.setPlaceholderText(f"افتراضي: {ai_pipeline.DEFAULT_LOCAL_MODEL}")
+        lf.addWidget(self.local_model_edit, 1, 0)
+        hint = QLabel("تُستخدم أسماء جهتنا لتمييز الكتاب الصادر عن الوارد. يعمل النموذج عبر Ollama "
+                      "على هذا الجهاز فقط (127.0.0.1)، ولا يُرسل أي نص أو ملف إلى الإنترنت.")
+        hint.setWordWrap(True)
+        hint.setStyleSheet("color:#6B7A99; font-size:12px;")
+        lf.addWidget(hint, 2, 0, 1, 2)
+        layout.addWidget(local_card)
+
+        # ----- الاستخراج السحابي (مخفي ما لم يُفعَّل صراحة في config.json)
+        self.cloud_box = QWidget()
+        cb = QVBoxLayout(self.cloud_box)
+        cb.setContentsMargins(0, 10, 0, 0)
         card = QFrame()
         card.setObjectName("Card")
         form = QGridLayout(card)
@@ -641,19 +674,16 @@ class SettingsPage(QWidget):
         for model_id, label in AI_MODELS:
             self.model_combo.addItem(label, model_id)
         form.addWidget(self.model_combo, 1, 0, 1, 3)
-
-        layout.addWidget(card)
+        cb.addWidget(card)
 
         note = QLabel(
-            "⚠️ ملاحظة هامة بخصوص الخصوصية: عند استخدام ميزة الاستخراج التلقائي، سيتم إرسال "
-            "محتوى الصورة أو ملف الـ PDF إلى خوادم Anthropic عبر الإنترنت لتحليله. "
-            "لا تستخدم هذه الميزة مع كتب تحتوي معلومات سرّية للغاية إلا وفق سياسة جهتك.\n\n"
-            "يتم حفظ المفتاح في ملف config.json بجانب البرنامج بشكل نصي غير مشفّر — "
-            "احتفظ بجهازك بشكل آمن."
+            "⚠️ ملاحظة هامة بخصوص الخصوصية: عند استخدام ميزة الاستخراج السحابي، سيتم إرسال "
+            "محتوى الصورة أو ملف الـ PDF إلى خوادم Anthropic عبر الإنترنت لتحليله."
         )
         note.setWordWrap(True)
         note.setStyleSheet("color:#B3332A; font-size:12px;")
-        layout.addWidget(note)
+        cb.addWidget(note)
+        layout.addWidget(self.cloud_box)
 
         save_row = QHBoxLayout()
         save_row.addStretch()
@@ -671,6 +701,12 @@ class SettingsPage(QWidget):
 
     def _load_current(self):
         cfg = app_config.load_config()
+        self.cloud_box.setVisible(bool(cfg.get("cloud_ai_enabled")))
+        names = cfg.get("own_org_names") or []
+        if isinstance(names, str):
+            names = [names]
+        self.own_names_edit.setPlainText("\n".join(names))
+        self.local_model_edit.setText(cfg.get("local_model", ""))
         self.api_key_edit.setText(cfg.get("api_key", ""))
         model_id = cfg.get("model", "claude-sonnet-5")
         idx = self.model_combo.findData(model_id)
@@ -678,10 +714,14 @@ class SettingsPage(QWidget):
             self.model_combo.setCurrentIndex(idx)
 
     def save_settings(self):
-        cfg = {
+        cfg = app_config.load_config()          # دمج: لا نفقد أي إعداد آخر
+        cfg.update({
             "api_key": self.api_key_edit.text().strip(),
             "model": self.model_combo.currentData(),
-        }
+            "own_org_names": [n.strip() for n in self.own_names_edit.toPlainText().splitlines()
+                              if n.strip()],
+            "local_model": self.local_model_edit.text().strip(),
+        })
         app_config.save_config(cfg)
         QMessageBox.information(self, "تم", "تم حفظ الإعدادات بنجاح.")
 
@@ -723,11 +763,13 @@ class MainWindow(QMainWindow):
 
         self.nav_buttons = []
         nav_items = [
+            ("القراءة الذكية للكتب", 4),
             ("إضافة كتاب جديد", 0),
             ("الأرشيف والبحث", 1),
             ("النسخ الاحتياطي", 2),
             ("الإعدادات", 3),
         ]
+        self.nav_index = [idx for _, idx in nav_items]
         for text, idx in nav_items:
             btn = QPushButton(text)
             btn.setCheckable(True)
@@ -756,6 +798,9 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self.archive_page)
         self.stack.addWidget(self.backup_page)
         self.stack.addWidget(self.settings_page)
+        self.smart_page = SmartReaderPage(self.db, app_config.load_config, SENDER_TYPES,
+                                          on_saved=self.after_data_change)
+        self.stack.addWidget(self.smart_page)
 
         main_layout.addWidget(self.stack)
 
@@ -767,7 +812,7 @@ class MainWindow(QMainWindow):
     def switch_page(self, index):
         self.stack.setCurrentIndex(index)
         for i, btn in enumerate(self.nav_buttons):
-            btn.setChecked(i == index)
+            btn.setChecked(self.nav_index[i] == index)
         if index == 1:
             self.archive_page.refresh()
         if index == 2:
