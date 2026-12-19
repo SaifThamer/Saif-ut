@@ -48,7 +48,24 @@ MESSAGES = {
     "same_sender_recipient": "الجهة المرسلة والمستلمة متطابقتان",
     "unreadable_chars": "القيمة تحتوي محارف غير مقروءة (�)",
     "priority_not_stated": "الأولوية غير مذكورة صراحة في النص",
+    "priority_mismatch": "الترويسة تذكر أولوية/سرية مختلفة عمّا استخرجه النموذج",
 }
+
+# علامات الأولوية/السرية كلمات مستقلة في رأس الكتاب (لا «سريان» ولا «يسري»)
+_URGENT_RX = re.compile(r"(?<!\w)[وف]?(عاجل|فوري|urgent|immediate)(?!\w)", re.I)
+_CONFIDENTIAL_RX = re.compile(r"(?<!\w)[وف]?(سري|سرّي|confidential|secret)(?!\w)", re.I)
+HEADER_LINES = 12
+
+
+def detect_priority(doc: DocumentText):
+    """أولوية الكتاب من علامات صريحة في أول أسطر الصفحة الأولى، أو None إن لم توجد علامة."""
+    if not doc.pages:
+        return None
+    head = "\n".join([ln for ln in doc.pages[0].text.splitlines() if ln.strip()][:HEADER_LINES])
+    urgent, conf = bool(_URGENT_RX.search(head)), bool(_CONFIDENTIAL_RX.search(head))
+    if urgent and conf:
+        return "urgent_confidential"
+    return "urgent" if urgent else ("confidential" if conf else None)
 
 
 @dataclass
@@ -71,6 +88,9 @@ class FieldReview:
     flags: List[str] = field(default_factory=list)
     suggestion: Optional[str] = None
     notes: List[str] = field(default_factory=list)
+    # قيمة مستنتجة من النموذج (تصنيف/ملخص) بلا مصدر حرفي يمكن التحقق منه آلياً:
+    # لا تُعرض كـ«✔ متحقَّق منها» أبداً، بل «مستنتجة — راجعها».
+    inferred: bool = False
 
     @property
     def needs_review(self):
@@ -188,7 +208,7 @@ def locate(value, doc: DocumentText) -> Optional[Source]:
         if _contains(_squash(l.text), v_sq):
             return src(p, i, l, "normalized")
     # القيمة قد تجمع سطرين (مثل «وزارة … - دائرة …»): كل جزء يجب أن يوجد
-    parts = [x for x in re.split(r"\s+[-–،,/]\s+|\n", value) if _squash(x)]
+    parts = [x for x in re.split(r"\s*[،,؛;]\s*|\s+[-–/]\s+|\n", value) if _squash(x)]
     if len(parts) > 1:
         found = []
         for part in parts:
@@ -301,6 +321,11 @@ def review_extraction(ext: LLMExtraction, doc: DocumentText, own_org_names=(),
     if missing_refs:
         rel.flags.append("not_in_text")
         rel.notes.append("مراجع غير موجودة في النص: " + "، ".join(missing_refs))
+    # أرقام المراجع المقروءة ضوئياً غير موثوقة مثل رقم الكتاب نفسه
+    ocr_pages = [_squash(p.text) for p in doc.pages if p.method == "ocr"]
+    if any(re.search(r"\d", x) and _ref_key(x) and any(_ref_key(x) in t for t in ocr_pages)
+           for x in refs):
+        rel.flags.append("ocr_digits")
     fields["related_documents"] = rel
 
     # الأولوية: يجب أن تكون مذكورة صراحة
@@ -311,10 +336,17 @@ def review_extraction(ext: LLMExtraction, doc: DocumentText, own_org_names=(),
                  "urgent_confidential": r"(عاجل|فوري|urgent).*(سري|confidential)|(سري|confidential).*(عاجل|فوري|urgent)"}
         if not re.search(words[ext.priority.value], full_text, re.I | re.S):
             pr.flags.append("priority_not_stated")
+    detected = detect_priority(doc)
+    model_pr = ext.priority.value if ext.priority and ext.priority.value != "normal" else None
+    if detected and detected != model_pr:
+        pr.flags.append("priority_mismatch")
+        pr.suggestion = detected
     fields["priority"] = pr
 
-    fields["document_kind"] = FieldReview("document_kind", ext.document_kind.value)
-    fields["summary"] = FieldReview("summary", ext.summary,
+    fields["document_kind"] = FieldReview(
+        "document_kind", ext.document_kind.value, inferred=True,
+        notes=["تصنيف مستنتج من النموذج — لا يمكن التحقق منه آلياً من النص"])
+    fields["summary"] = FieldReview("summary", ext.summary, inferred=True,
                                     notes=["ملخص مولَّد من النموذج — ليس نصاً من المستند"])
 
     doc_type = resolve_direction(ext.document_kind.value, s.value, r.value, own_org_names)

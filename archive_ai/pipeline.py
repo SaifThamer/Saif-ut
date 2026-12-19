@@ -23,8 +23,8 @@ from .rules import find_date_candidates, find_number_candidates
 from .schema import LLMExtraction
 from .validate import DocumentReview, find_duplicates, review_extraction, sha256_file
 
-# يُحدَّث بعد تقييم المرحلة 3 (docs/PHASE3_LLM_REPORT_AR.md)
-DEFAULT_LOCAL_MODEL = "qwen3.5:4b"
+# اختير بالقياس (docs/PHASE3_LLM_REPORT_AR.md): أعلى دقة إجمالية بذاكرة ~5.2GB. لأجهزة 8GB: qwen3.5:4b
+DEFAULT_LOCAL_MODEL = "qwen2.5:7b"
 DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
 
 

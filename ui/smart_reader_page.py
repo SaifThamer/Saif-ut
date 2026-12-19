@@ -10,6 +10,7 @@
   ⚠ برتقالي — تحتاج مراجعة (السبب في التلميح وفي لوحة التفاصيل)
   ✖ أحمر  — غير موجودة في النص / غير صالحة
   — رمادي — لا قيمة
+  ⓘ أزرق — قيمة مستنتجة (نوع المستند، الملخص) لا يمكن التحقق منها آلياً: راجعها
 النقر على المؤشر يظلل سطر المصدر في معاينة الصفحة.
 """
 
@@ -39,7 +40,7 @@ SEVERE = {"not_in_text", "bad_date", "future_date", "unreadable_chars", "same_se
 
 STATUS_STYLE = {
     "ok": ("✔", "#1E7B45"), "warn": ("⚠", "#B86E00"), "bad": ("✖", "#B3332A"),
-    "empty": ("—", "#8A94A6"),
+    "empty": ("—", "#8A94A6"), "inferred": ("ⓘ", "#2B6CB0"),
 }
 
 
@@ -220,6 +221,8 @@ class FieldRow:
         empty = fr.value in (None, "", [])
         if empty and not fr.flags:
             kind = "empty"
+        elif fr.inferred and not fr.flags:
+            kind = "inferred"
         elif set(fr.flags) & SEVERE:
             kind = "bad"
         elif fr.flags:
@@ -228,7 +231,9 @@ class FieldRow:
             kind = "ok"
         self.set_status(kind, "\n".join(lines) or "لا ملاحظات")
         if fr.suggestion:
-            self.suggest_btn.setText(f"اعتماد: {fr.suggestion}")
+            shown = PRIORITY_LABELS_AR.get(fr.suggestion, fr.suggestion) \
+                if self.key == "priority" else fr.suggestion
+            self.suggest_btn.setText(f"اعتماد: {shown}")
             self.suggest_btn.setVisible(True)
         else:
             self.suggest_btn.setVisible(False)
@@ -597,6 +602,8 @@ class SmartReaderPage(QWidget):
             self.e_date_note.setText(f"كما ورد في الكتاب: {value}")
         elif key == "document_number":
             self.e_number.setText(value)
+        elif key == "priority":
+            self.e_priority.setCurrentIndex(max(0, self.e_priority.findData(value)))
 
     # ------------------------------------------------------------ الحفظ
     def _collect(self):

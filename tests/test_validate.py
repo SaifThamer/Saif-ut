@@ -139,3 +139,34 @@ def test_locate_tolerates_unreadable_ligature():
     assert s is not None and s.match == "normalized" and s.line_no == 1
     # سطر معظمه غير مقروء لا يُعدّ دليلاً على قيمة مختلفة
     assert locate("مديرية الحسابات", doc) is None or locate("مديرية الحسابات", doc).match == "approximate"
+
+
+def test_priority_rule_detects_header_markers_only():
+    from archive_ai.validate import detect_priority
+    assert detect_priority(_doc(["سري وعاجل"] + LINES)) == "urgent_confidential"
+    assert detect_priority(_doc(["عاجل"] + LINES)) == "urgent"
+    # «سريان» و«يسري» ليست علامة سرية
+    assert detect_priority(_doc(LINES + ["يسري هذا الأمر من تاريخه ويبدأ سريان العقد"])) is None
+    rv = review_extraction(_ext(priority="urgent"), _doc(["سري وعاجل"] + LINES), today=TODAY)
+    f = rv.fields["priority"]
+    assert "priority_mismatch" in f.flags and f.suggestion == "urgent_confidential"
+    rv = review_extraction(_ext(priority=None), _doc(["سري"] + LINES), today=TODAY)
+    assert rv.fields["priority"].suggestion == "confidential"
+
+
+def test_kind_and_summary_are_inferred_not_verified():
+    rv = review_extraction(_ext(), _doc(), today=TODAY)
+    assert rv.fields["document_kind"].inferred and rv.fields["summary"].inferred
+    assert not rv.fields["document_kind"].needs_review       # لا يُحسب «يحتاج مراجعة» ولا ✔
+
+
+def test_ocr_reference_numbers_flagged():
+    rv = review_extraction(_ext(), _doc(method="ocr", conf=0.95), today=TODAY)
+    assert "ocr_digits" in rv.fields["related_documents"].flags
+    rv = review_extraction(_ext(), _doc(), today=TODAY)
+    assert "ocr_digits" not in rv.fields["related_documents"].flags
+
+
+def test_value_joined_with_arabic_comma_found_by_parts():
+    s = locate("وزارة التخطيط النموذجية، دائرة الشؤون الإدارية", _doc())
+    assert s is not None and s.match == "normalized"

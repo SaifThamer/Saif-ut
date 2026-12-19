@@ -113,5 +113,83 @@
       ],
       "note": "مكتبات CUDA تمثل ~2.3GB غير مضغوطة؛ تُستبعد في النسخة الافتراضية (CPU + Vulkan) فيصبح الحجم ~100MB"
     }
+  },
+  "llm": {
+    "_note": "النماذج تُوزَّع كحزم model_pack (tools/make_model_pack.py) ويُتحقق من بصمة كل ملف عند التثبيت. القياسات على عينات اصطناعية، 4 أنوية CPU بلا GPU — انظر docs/PHASE3_LLM_REPORT_AR.md",
+    "runtime": "Ollama 0.40.24",
+    "default": "qwen2.5:7b",
+    "low_memory": "qwen3.5:4b",
+    "models": [
+      {
+        "model": "qwen2.5:7b",
+        "manifest_sha256": "156bcbf71df68f7a6581fb4ab306ed921b8114d82b6eaeab5c0442785ea9b4c3",
+        "weights_digest": "sha256:2bada8a7450677000f678be90653b85d364de7db25eb5ea54136ada5f3933730",
+        "total_bytes": 4683088190,
+        "license": "Apache-2.0",
+        "role": "الافتراضي",
+        "measured": {
+          "field_accuracy_pct": 86,
+          "silent_error_pct": 2,
+          "seconds_per_doc_cpu4": 40,
+          "ram_gb": 5.18
+        }
+      },
+      {
+        "model": "qwen3.5:4b",
+        "manifest_sha256": "e0b8c85c75aad2573ff49bec177ebb1013772fba665a53d64c04266439a2222d",
+        "weights_digest": "sha256:a9d0a3e1d8c91732a3812becd31f8d4a8ff57414903f226306069f0437e2ac50",
+        "total_bytes": 3324175492,
+        "license": "Apache-2.0",
+        "role": "لأجهزة 8GB",
+        "measured": {
+          "field_accuracy_pct": 79,
+          "silent_error_pct": 5,
+          "seconds_per_doc_cpu4": 27,
+          "ram_gb": 4.25
+        }
+      },
+      {
+        "model": "qwen3.5:9b",
+        "manifest_sha256": "85879493124988ce76ff36a6ac583504cc8d893727db6a0c4f9992a079e6ca49",
+        "weights_digest": "sha256:02d45dc1cf451ba2475ac33b301c2dd8f985abe4c182ce04a1f2f5bf0260278d",
+        "total_bytes": 6550827108,
+        "license": "Apache-2.0",
+        "role": "أعلى دقة/أبطأ",
+        "measured": {
+          "field_accuracy_pct": 85,
+          "silent_error_pct": 0.5,
+          "seconds_per_doc_cpu4": 53,
+          "ram_gb": 6.85
+        }
+      },
+      {
+        "model": "gemma4:e4b",
+        "manifest_sha256": "ccd2e5fbe4af129173bfdbabe85a93e195c01460860a8a2066efe4d9362dc6f2",
+        "weights_digest": "sha256:370c2879f17648d337b0ab4e208fdce348e24d1060064e93d7645daafd56d39c",
+        "total_bytes": 6583658527,
+        "license": "Apache-2.0",
+        "role": "الأسرع لكن أكثر ذاكرة",
+        "measured": {
+          "field_accuracy_pct": 83,
+          "silent_error_pct": 2,
+          "seconds_per_doc_cpu4": 26,
+          "ram_gb": 7.43
+        }
+      },
+      {
+        "model": "gemma3:4b",
+        "manifest_sha256": "01e634c54b8d2dbc02b3804fa6165aa4952e19a4b9558fd51a2a496e51a252c1",
+        "weights_digest": "sha256:f06e91e18fc74295d0c781bf91622508c75655e2c18ed869d52447ffe1e667e1",
+        "total_bytes": 3350273685,
+        "license": "Gemma Terms of Use",
+        "role": "غير موصى به",
+        "measured": {
+          "field_accuracy_pct": 77,
+          "silent_error_pct": 5,
+          "seconds_per_doc_cpu4": 39,
+          "ram_gb": 3.85
+        }
+      }
+    ]
   }
 }
