@@ -282,7 +282,7 @@ def test_view_print_download_share_saved_letter(qa, monkeypatch):
     # المشاركة: الملف في الحافظة
     assert qa.archive.copyLetterFile(lid)
     urls = QtWidgets.QApplication.clipboard().mimeData().urls()
-    assert [u.toLocalFile() for u in urls] == [path]
+    assert [os.path.normpath(u.toLocalFile()) for u in urls] == [os.path.normpath(path)]
 
 
 def test_manual_letter_uses_details_card(qa, monkeypatch):
