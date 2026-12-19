@@ -157,7 +157,7 @@ PageBase {
                         anchors.fill: parent
                         hoverEnabled: true
                         onClicked: arc.selectedId = rowItem.r.id
-                        onDoubleClicked: Archive.edit(rowItem.r.id)
+                        onDoubleClicked: { arc.selectedId = rowItem.r.id; Archive.viewLetter(rowItem.r.id) }
                     }
                     Tip { visible: hm.containsMouse && (rowItem.r.subject.length > 40 || rowItem.r.sender.length > 40)
                           text: rowItem.r.subject + "\n" + rowItem.r.sender }
@@ -181,6 +181,15 @@ PageBase {
                     anchors.rightMargin: 16
                     Txt { objectName: "resultCount"; text: "عدد النتائج: " + table.count; soft: true }
                     Item { Layout.fillWidth: true }
+                    Btn { objectName: "archiveView"; compact: true; kind: "primary"; text: "عرض"; iconName: "eye"
+                          enabled: arc.selectedId >= 0; onClicked: Archive.viewLetter(arc.selectedId) }
+                    Btn { compact: true; text: "طباعة"; iconName: "printer"; enabled: arc.selectedId >= 0
+                          onClicked: Archive.printLetter(arc.selectedId) }
+                    Btn { compact: true; text: "تنزيل"; iconName: "download"; enabled: arc.selectedId >= 0
+                          onClicked: Archive.downloadLetter(arc.selectedId) }
+                    Btn { compact: true; text: "مشاركة"; iconName: "share"; enabled: arc.selectedId >= 0
+                          onClicked: Archive.copyLetterFile(arc.selectedId) }
+                    Rectangle { width: 1; height: 26; color: Theme.border }
                     Btn { compact: true; text: "تعديل المحدد"; iconName: "edit"; enabled: arc.selectedId >= 0
                           onClicked: Archive.edit(arc.selectedId) }
                     Btn { compact: true; kind: "danger"; text: "حذف المحدد"; iconName: "trash"; enabled: arc.selectedId >= 0

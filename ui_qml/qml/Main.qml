@@ -66,6 +66,7 @@ ApplicationWindow {
     }
 
     ReviewWindow { id: reviewWindow; transientParent: win }
+    ViewerWindow { id: viewerWindow; transientParent: win }
 
     Toasts {
         id: toasts

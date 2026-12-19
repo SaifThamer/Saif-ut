@@ -248,3 +248,57 @@ def test_typed_level_name_is_added_to_dropdown(qa):
     assert "قسم التجربة" in qa.reader.units["section"]
     assert "قسم التجربة" in qa.editor.units["section"]
     assert any(lv["key"] == "section" and "قسم التجربة" in lv["text"] for lv in qa.settings.data["levels"])
+
+
+# ------------------------------------------------------------ العرض والطباعة والتنزيل والمشاركة
+def test_view_print_download_share_saved_letter(qa, monkeypatch):
+    import pymupdf
+    from ui_qml import backend, letter_export as lx
+    r = qa.reader
+    r.add_files([_pdf(qa.tmp, "a.pdf")])
+    assert r.commitSave(r.form)["ok"]
+    lid = int(qa.archive.rows[0]["id"])
+
+    qa.archive.viewLetter(lid)
+    v = qa.archive.viewer
+    assert v["hasFile"] and v["pageCount"] == 1 and v["fileName"] == "a.pdf"
+    assert v["token"] in qa.page_provider.paths
+    assert any(f["value"] == "صيانة المباني" for f in v["fields"])
+
+    # الطباعة: تُوجَّه إلى ملف PDF بدل الطابعة
+    out = str(qa.tmp / "printed.pdf")
+    monkeypatch.setattr(backend, "_ask_printer", lambda title: lx.pdf_printer(out))
+    assert qa.archive.printLetter(lid)
+    with pymupdf.open(out) as d:
+        assert d.page_count == 1
+
+    # التنزيل: نسخة مطابقة للأصل
+    dl = str(qa.tmp / "نسخة.pdf")
+    monkeypatch.setattr(backend, "_ask_save_path", lambda *a: dl)
+    assert qa.archive.downloadLetter(lid) == dl
+    path, _ = lx.letter_file(qa.db.db_path, lid)
+    assert open(dl, "rb").read() == open(path, "rb").read()
+
+    # المشاركة: الملف في الحافظة
+    assert qa.archive.copyLetterFile(lid)
+    urls = QtWidgets.QApplication.clipboard().mimeData().urls()
+    assert [u.toLocalFile() for u in urls] == [path]
+
+
+def test_manual_letter_uses_details_card(qa, monkeypatch):
+    import pymupdf
+    from ui_qml import backend
+    assert qa.editor.commitSave(_form())["ok"]
+    lid = int(qa.archive.rows[0]["id"])
+    qa.archive.viewLetter(lid)
+    assert qa.archive.viewer["hasFile"] is False
+    dl = str(qa.tmp / "بطاقة.pdf")
+    monkeypatch.setattr(backend, "_ask_save_path", lambda *a: dl)
+    assert qa.archive.downloadLetter(lid) == dl
+    with pymupdf.open(dl) as d:
+        import unicodedata
+        text = unicodedata.normalize("NFKC", d[0].get_text())
+        assert d.page_count == 1 and "صيانة المباني" in text and "بيانات كتاب" in text
+    assert qa.archive.copyLetterFile(lid)
+    shared = QtWidgets.QApplication.clipboard().mimeData().urls()[0].toLocalFile()
+    assert shared.endswith(".pdf") and os.path.exists(shared)

@@ -176,6 +176,26 @@ def run(out_path):
             qa.close()
     _check(report, "qml_ui", qml_ui)
 
+    def printing():
+        # الطباعة والتنزيل: طباعة كتاب PDF وبطاقة بيانات إلى ملف PDF (دون طابعة فعلية)
+        import pymupdf
+        from PySide6.QtWidgets import QApplication
+        from ui_qml import letter_export as lx
+        QApplication.instance() or QApplication([])
+        src = os.path.join(work, "كتاب للطباعة.pdf")
+        d = pymupdf.open()
+        for _ in range(2):
+            d.new_page().insert_text((72, 72), "Print test")
+        d.save(src)
+        out1, out2 = os.path.join(work, "طباعة.pdf"), os.path.join(work, "بطاقة.pdf")
+        n = lx.print_file(lx.pdf_printer(out1), src, dpi=72)
+        lx.export_details_pdf({"id": 1, "number": "1/ت", "subject": "اختبار الطباعة"}, out2)
+        with pymupdf.open(out1) as a, pymupdf.open(out2) as b:
+            if a.page_count != 2 or b.page_count < 1:
+                raise RuntimeError("ناتج الطباعة غير صحيح")
+        return {"pages": n, "card_bytes": os.path.getsize(out2)}
+    _check(report, "printing", printing)
+
     def windows_ocr():
         # معلومة فقط (ليست شرطاً): قارئ ويندوز يحتاج تفعيل حزمة العربية على الجهاز
         if os.name != "nt":

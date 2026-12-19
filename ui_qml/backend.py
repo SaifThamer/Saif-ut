@@ -19,6 +19,7 @@ from archive_ai import org_units as ou
 from archive_ai import pipeline, store
 from archive_ai.validate import sha256_file
 from ui.widgets import SUPPORTED_EXT, folder_documents
+from ui_qml import letter_export as lx
 from ui_qml import logic
 
 FILE_FILTER = "مستندات (*.pdf *.jpg *.jpeg *.png *.tif *.tiff)"
@@ -770,9 +771,35 @@ class EditorBridge(QObject):
 SORT_KEYS = {"id", "directionText", "number", "date", "sender", "recipient", "subject", "notes"}
 
 
+def _ask_save_path(title, suggested, filters):
+    path, _ = QFileDialog.getSaveFileName(None, title, suggested, filters)
+    return path
+
+
+def _ask_printer(title):
+    """نافذة الطباعة القياسية في ويندوز (اختيار الطابعة وعدد النسخ والصفحات)."""
+    from PySide6.QtPrintSupport import QPrintDialog, QPrinter
+    printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+    dlg = QPrintDialog(printer)
+    dlg.setWindowTitle(title)
+    return printer if dlg.exec() == QPrintDialog.DialogCode.Accepted else None
+
+
+def _show_in_folder(path):
+    import subprocess
+    import sys
+    if sys.platform.startswith("win"):
+        subprocess.Popen(["explorer", "/select,", os.path.normpath(path)])
+    else:
+        from PySide6.QtGui import QDesktopServices
+        QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.dirname(path)))
+
+
 class ArchiveBridge(QObject):
     changed = Signal()
     editRequested = Signal(int)
+    viewerChanged = Signal()
+    viewRequested = Signal(int)
 
     def __init__(self, app, editor):
         super().__init__()
@@ -781,6 +808,7 @@ class ArchiveBridge(QObject):
         self._rows = []
         self._params = {}
         self._sort = ("id", True)
+        self._viewer = {}
         app.dataChanged.connect(self.refresh)
         self.refresh()
 
@@ -788,6 +816,145 @@ class ArchiveBridge(QObject):
     sortKey = Property(str, lambda self: self._sort[0], notify=changed)
     sortDesc = Property(bool, lambda self: self._sort[1], notify=changed)
     senderTypes = Property("QVariantList", lambda self: list(logic.SENDER_TYPES), constant=True)
+    viewer = Property("QVariantMap", lambda self: self._viewer, notify=viewerChanged)
+
+    # ------------------------------------------------ عرض الكتاب وطباعته وتنزيله ومشاركته
+    def _letter(self, letter_id):
+        row = self.app.db.get_by_id(int(letter_id))
+        if not row:
+            self.app.notify.emit("warn", "غير موجود", f"الكتاب رقم {letter_id} غير موجود.")
+            return None, None, None
+        path, name = lx.letter_file(self.app.db.db_path, int(letter_id))
+        return logic.row_dict(row), path, name
+
+    def _font(self):
+        try:
+            return self.app.theme_map.value("font") or ""
+        except Exception:
+            return ""
+
+    @Slot(int)
+    def viewLetter(self, letter_id):
+        row, path, name = self._letter(letter_id)
+        if row is None:
+            return
+        token = ""
+        pages = 0
+        if path:
+            token = uuid.uuid4().hex[:12]
+            provider = getattr(self.app, "page_provider", None)
+            if provider is not None:
+                provider.register(token, path)
+            try:
+                pages = lx.page_count(path)
+            except Exception:
+                pages = 1
+        self._viewer = {"id": int(letter_id), "row": row, "hasFile": bool(path), "fileName": name or "",
+                        "token": token, "pageCount": pages,
+                        "fields": [{"label": lbl, "value": str(row.get(k) or "")} for k, lbl in lx.DETAIL_FIELDS]}
+        self.viewerChanged.emit()
+        self.viewRequested.emit(int(letter_id))
+
+    @Slot(int, result=bool)
+    def printLetter(self, letter_id):
+        """يطبع الكتاب الأصلي (كل صفحاته)، أو بطاقة بياناته إن كان إدخالاً يدوياً بلا ملف."""
+        row, path, _ = self._letter(letter_id)
+        if row is None:
+            return False
+        printer = _ask_printer("طباعة الكتاب")
+        if printer is None:
+            return False
+        try:
+            if path:
+                lx.print_file(printer, path)
+            else:
+                lx.print_details(printer, row, self._font())
+        except Exception as e:
+            self.app.notify.emit("bad", "تعذرت الطباعة", str(e))
+            return False
+        self.app.notify.emit("ok", "أُرسل للطباعة", "أُرسل الكتاب إلى الطابعة.")
+        return True
+
+    @Slot(int, result=bool)
+    def printDetails(self, letter_id):
+        row, _, _ = self._letter(letter_id)
+        if row is None:
+            return False
+        printer = _ask_printer("طباعة بطاقة بيانات الكتاب")
+        if printer is None:
+            return False
+        lx.print_details(printer, row, self._font())
+        self.app.notify.emit("ok", "أُرسل للطباعة", "أُرسلت بطاقة بيانات الكتاب إلى الطابعة.")
+        return True
+
+    @Slot(int, result=str)
+    def downloadLetter(self, letter_id):
+        """ينزّل نسخة من الكتاب الأصلي (أو بطاقة بياناته PDF) إلى مكان يختاره المستخدم."""
+        row, path, name = self._letter(letter_id)
+        if row is None:
+            return ""
+        ext = os.path.splitext(path)[1] if path else ".pdf"
+        suggested = lx.suggested_name(row, name)
+        if not suggested.lower().endswith(ext.lower()):
+            suggested += ext
+        out = _ask_save_path("تنزيل نسخة من الكتاب",
+                             os.path.join(os.path.expanduser("~"), "Downloads", suggested),
+                             f"الكتاب (*{ext})")
+        if not out:
+            return ""
+        try:
+            if path:
+                lx.save_copy(path, out)
+            else:
+                lx.export_details_pdf(row, out, self._font())
+        except Exception as e:
+            self.app.notify.emit("bad", "تعذر التنزيل", str(e))
+            return ""
+        self.app.notify.emit("ok", "تم التنزيل", f"حُفظت نسخة في:\n{out}")
+        return out
+
+    def _share_path(self, letter_id):
+        """ملف قابل للمشاركة: الأصل، أو بطاقة PDF تُنشأ في مجلد البرنامج لإدخال يدوي."""
+        row, path, name = self._letter(letter_id)
+        if row is None:
+            return None
+        if path:
+            return path
+        folder = os.path.join(os.path.dirname(os.path.abspath(self.app.db.db_path)), "exports")
+        os.makedirs(folder, exist_ok=True)
+        return lx.export_details_pdf(row, os.path.join(folder, lx.suggested_name(row)), self._font())
+
+    @Slot(int, result=bool)
+    def copyLetterFile(self, letter_id):
+        """ينسخ ملف الكتاب إلى الحافظة: الصقه (Ctrl+V) في واتساب أو تيليجرام أو البريد أو أي مجلد."""
+        from PySide6.QtCore import QMimeData
+        from PySide6.QtGui import QGuiApplication
+        try:
+            path = self._share_path(letter_id)
+        except Exception as e:
+            self.app.notify.emit("bad", "تعذرت المشاركة", str(e))
+            return False
+        if not path:
+            return False
+        mime = QMimeData()
+        mime.setUrls([QUrl.fromLocalFile(path)])
+        QGuiApplication.clipboard().setMimeData(mime)
+        self.app.notify.emit("ok", "نُسخ الملف",
+                             "الصقه (Ctrl+V) في واتساب أو تيليجرام أو رسالة البريد أو أي مجلد لمشاركته.")
+        return True
+
+    @Slot(int)
+    def showLetterInFolder(self, letter_id):
+        path = self._share_path(letter_id)
+        if path:
+            _show_in_folder(path)
+
+    @Slot(int)
+    def openLetterExternally(self, letter_id):
+        from PySide6.QtGui import QDesktopServices
+        path = self._share_path(letter_id)
+        if path:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(path))
 
     @Slot("QVariantMap")
     def search(self, params):

@@ -56,6 +56,13 @@ ICONS = {
     "text": '<path d="M4 7V5h16v2M9 19h6M12 5v14"/>',
     "list": '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
     "filter": '<path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/>',
+    "printer": '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/>'
+               '<path d="M6 14h12v7H6z"/><path d="M17 12h.01"/>',
+    "share": '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/>'
+             '<path d="m8.2 10.8 7.6-4.5M8.2 13.2l7.6 4.5"/>',
+    "copy": '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
+    "external": '<path d="M14 4h6v6M20 4l-9 9"/><path d="M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/>',
+    "add_zoom": '<path d="M12 6v12M6 12h12"/>',
     "logo": '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H15l5 5v11.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19.5z"/>'
             '<path d="M15 3v5h5"/><path d="m8.5 14 2.5 2.5 4.5-5"/>',
 }

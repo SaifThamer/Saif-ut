@@ -143,7 +143,7 @@ PageBase {
                             }
                             MouseArea { id: rm; anchors.fill: parent; hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
-                                        onDoubleClicked: Archive.edit(modelData.id) }
+                                        onDoubleClicked: Archive.viewLetter(modelData.id) }
                         }
                     }
                     Txt { visible: Dashboard.recent.length === 0; soft: true
