@@ -18,6 +18,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 import urllib.request
 import zipfile
 
@@ -74,18 +75,24 @@ def main():
     if not a.skip_tesseract_install:
         if os.name != "nt":
             sys.exit("تثبيت Tesseract الصامت يتطلب ويندوز")
-        subprocess.run([inst, "/S", f"/D={tess_dir}"], check=True)
-        # نُبقي اللغات من tessdata_best فقط (المثبت يضع eng/osd بنسخة أخرى)
-        bundled = os.path.join(tess_dir, "tessdata")
-        for name in os.listdir(bundled):
-            if name.endswith(".traineddata"):
-                os.remove(os.path.join(bundled, name))
-        for leftover in ("tesseract-uninstall.exe",):
-            p = os.path.join(tess_dir, leftover)
-            if os.path.exists(p):
-                os.remove(p)
-        if not os.path.exists(os.path.join(tess_dir, "tesseract.exe")):
-            sys.exit("لم يُعثر على tesseract.exe بعد التثبيت")
+        # مثبت NSIS: نثبت في مسار ASCII مؤقت (المسار العربي/المسافات تُفشل /D)، ثم ننسخ
+        tmp_dir = os.path.join(os.path.abspath(a.cache), "tesseract_install")
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        subprocess.run([inst, "/S", f"/D={tmp_dir}"], check=True)
+        exe = os.path.join(tmp_dir, "tesseract.exe")
+        for _ in range(240):                      # قد يعيد المثبت تشغيل نفسه ويعود فوراً
+            if os.path.exists(exe) and os.path.exists(os.path.join(tmp_dir, "tessdata")):
+                break
+            time.sleep(0.5)
+        else:
+            for dp, _, fs in os.walk(os.path.dirname(tmp_dir)):
+                print(dp, fs[:10])
+            sys.exit("لم يُعثر على tesseract.exe بعد التثبيت الصامت")
+        time.sleep(3)                             # انتظار انتهاء النسخ
+        shutil.rmtree(tess_dir, ignore_errors=True)
+        shutil.copytree(tmp_dir, tess_dir, ignore=shutil.ignore_patterns(
+            "*.traineddata", "tesseract-uninstall.exe", "*.html", "doc"))
+        print("✔ Tesseract →", tess_dir, flush=True)
 
     # 3) Ollama
     o = win["ollama"]
