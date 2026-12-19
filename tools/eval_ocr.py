@@ -128,7 +128,8 @@ def main():
     ap.add_argument("--psm", type=int, default=3)
     ap.add_argument("--langs", default="ara+eng")
     ap.add_argument("--tessdata-dir")
-    ap.add_argument("--engine", default="tesseract", choices=["tesseract", "paddle"])
+    ap.add_argument("--tesseract-cmd")
+    ap.add_argument("--engine", default="tesseract", choices=["tesseract", "paddle", "windows"])
     ap.add_argument("--paddle-det-dir")
     ap.add_argument("--paddle-rec-dir")
     ap.add_argument("--color-dropout", action="store_true")
@@ -146,11 +147,17 @@ def main():
     if a.no_preprocess:
         p.color_dropout = p.deskew = p.denoise = p.clahe = False
         p.target_long_side = 0
-    if a.engine == "paddle":
+    if a.engine == "windows":
+        from archive_ai.win_ocr import WindowsOcrEngine
+        engine = WindowsOcrEngine()
+        if not engine.is_available():
+            sys.exit("قارئ ويندوز للعربية غير متاح على هذا الجهاز")
+    elif a.engine == "paddle":
         from archive_ai.ocr import PaddleEngine
         engine = PaddleEngine(det_dir=a.paddle_det_dir, rec_dir=a.paddle_rec_dir)
     else:
-        engine = TesseractEngine(langs=a.langs, psm=a.psm, tessdata_dir=a.tessdata_dir)
+        engine = TesseractEngine(langs=a.langs, psm=a.psm, tessdata_dir=a.tessdata_dir,
+                                 tesseract_cmd=a.tesseract_cmd)
     rows = run(a.samples_dir, engine, opts, a.only)
     md = to_markdown(rows, a.title)
     print(md)

@@ -71,6 +71,7 @@ def test_multipage_tiff_order_progress_and_page_failure(tmp_path):
     assert count_pages(str(path)) == 3
     events = []
     res = read_document(str(path), engine=FakeEngine(fail_on_call=2),
+                        options=ReaderOptions(header_pass=False),
                         progress=lambda i, n, s: events.append((i, n, s)))
     assert [p.page_no for p in res.pages] == [1, 2, 3]
     assert [p.method for p in res.pages] == ["ocr", "failed", "ocr"]

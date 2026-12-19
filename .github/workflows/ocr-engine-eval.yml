@@ -1,0 +1,76 @@
+name: مقارنة محركي القراءة الضوئية (Tesseract مقابل قارئ ويندوز)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  samples:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: خطوط عربية لتوليد العينات
+        run: sudo apt-get update && sudo apt-get install -y fonts-noto-core fonts-hosny-amiri
+      - run: pip install -r requirements-ai.txt
+      - name: توليد العينات الاصطناعية (بما فيها نسخة مصورة بترويسة مظللة)
+        run: |
+          python tools/make_synthetic_samples.py samples
+          python tools/make_layout_replica.py samples
+      - uses: actions/upload-artifact@v4
+        with:
+          name: samples
+          path: samples
+
+  compare:
+    needs: samples
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v4
+        with:
+          name: samples
+          path: samples
+      - run: pip install -r requirements-ai.txt -r requirements-win.txt
+      - uses: actions/cache@v4
+        with:
+          path: build/cache
+          key: runtime-${{ hashFiles('models/MANIFEST.json') }}
+      - name: Tesseract المرفق (نفس نسخة البرنامج)
+        run: python tools/fetch_windows_runtime.py --dist rt --cache build/cache --skip-ollama
+      - name: تثبيت ميزة التعرف الضوئي العربية في ويندوز
+        run: |
+          Add-WindowsCapability -Online -Name "Language.OCR~~~ar-SA~0.0.1.0"
+          Add-WindowsCapability -Online -Name "Language.OCR~~~en-US~0.0.1.0"
+          python -c "from archive_ai.win_ocr import available_languages as a; print('OCR languages:', a())"
+      - name: القياس — Tesseract
+        run: python tools/eval_fields.py samples --engine tesseract --tesseract-cmd rt/tesseract/tesseract.exe --tessdata-dir rt/models/tessdata --out fields_tesseract.md --json fields_tesseract.json
+      - name: القياس — قارئ ويندوز
+        run: python tools/eval_fields.py samples --engine windows --out fields_windows.md --json fields_windows.json
+      - name: دقة النص (CER) لكلا المحركين
+        continue-on-error: true
+        run: |
+          python tools/eval_ocr.py samples --tesseract-cmd rt/tesseract/tesseract.exe --tessdata-dir rt/models/tessdata --out ocr_tesseract.md --title Tesseract
+          python tools/eval_ocr.py samples --engine windows --out ocr_windows.md --title "Windows OCR"
+      - name: ملخص
+        if: always()
+        run: |
+          Get-Content fields_tesseract.md, fields_windows.md, ocr_tesseract.md, ocr_windows.md -Encoding UTF8 -ErrorAction SilentlyContinue | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ocr-engine-comparison
+          path: |
+            fields_*.md
+            fields_*.json
+            ocr_*.md

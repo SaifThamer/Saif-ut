@@ -107,10 +107,10 @@ def _header_pass(gray, engine, main_text):
     النسخ المصورة، فيتجاهلها تحليل تخطيط الصفحة الكامل. تُضاف فقط الأسطر التي لم يقرأها
     المرور الرئيسي، وتتوقف عند «إلى/» أو الموضوع.
     """
-    if not hasattr(engine, "psm"):
-        return []
-    eng = copy.copy(engine)
-    eng.psm = 6
+    eng = engine
+    if hasattr(engine, "psm"):          # Tesseract: «كتلة نص واحدة» لكل عمود
+        eng = copy.copy(engine)
+        eng.psm = 6
     h, w = gray.shape
     top = int(h * HEADER_FRACTION)
     seen = normalize_for_search(main_text).replace(" ", "")

@@ -53,6 +53,7 @@ def main():
     ap.add_argument("--cache", default=os.path.join(ROOT, "build", "cache"))
     ap.add_argument("--gpu", action="store_true", help="إبقاء مكتبات CUDA (حجم إضافي ~2.3GB)")
     ap.add_argument("--skip-tesseract-install", action="store_true")
+    ap.add_argument("--skip-ollama", action="store_true", help="لأدوات القياس: Tesseract فقط")
     a = ap.parse_args()
 
     with open(os.path.join(ROOT, "models", "MANIFEST.json"), encoding="utf-8") as f:
@@ -96,6 +97,8 @@ def main():
         print(f"✔ Tesseract → {tess_dir} ({size / 1e6:.0f} MB)", flush=True)
 
     # 3) Ollama
+    if a.skip_ollama:
+        return
     o = win["ollama"]
     z = fetch(o["url"], o["sha256"], a.cache)
     odir = os.path.join(dist, "ollama")

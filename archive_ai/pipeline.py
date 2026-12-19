@@ -38,6 +38,8 @@ class EngineSettings:
     ocr_langs: str = "ara+eng"
     read_mode: str = "auto"
     use_llm: bool = False             # الافتراضي: الاستخراج السريع بالقواعد فقط
+    # محرك القراءة الضوئية: tesseract (المرفق) | windows (المدمج في ويندوز) | auto (ويندوز إن توفر)
+    ocr_engine: str = "tesseract"
 
     @classmethod
     def from_config(cls, cfg: dict):
@@ -48,7 +50,27 @@ class EngineSettings:
                    ollama_url=cfg.get("ollama_url") or DEFAULT_OLLAMA_URL,
                    own_org_names=names, use_llm=bool(cfg.get("use_local_llm")),
                    tesseract_cmd=cfg.get("tesseract_cmd") or None,
-                   tessdata_dir=cfg.get("tessdata_dir") or None)
+                   tessdata_dir=cfg.get("tessdata_dir") or None,
+                   ocr_engine=cfg.get("ocr_engine") or "tesseract")
+
+
+def make_ocr_engine(settings: "EngineSettings"):
+    """يرجع (المحرك أو None، تحذيرات). عند تعذر المحرك المطلوب يُستخدم البديل مع تحذير صريح."""
+    warnings = []
+    want = settings.ocr_engine or "tesseract"
+    if want in ("windows", "auto"):
+        from .win_ocr import INSTALL_HINT, WindowsOcrEngine
+        win = WindowsOcrEngine()
+        if win.is_available():
+            return win, warnings
+        if want == "windows":
+            warnings.append("قارئ ويندوز للعربية غير متاح، فاستُخدم Tesseract. " + INSTALL_HINT)
+    cmd, tessdata = find_tesseract(settings)
+    eng = TesseractEngine(langs=settings.ocr_langs, tesseract_cmd=cmd, tessdata_dir=tessdata)
+    if not eng.is_available():
+        warnings.append("محرك OCR (Tesseract) غير موجود: ستُقرأ ملفات PDF النصية فقط.")
+        return None, warnings
+    return eng, warnings
 
 
 def app_base_dir():
@@ -110,11 +132,8 @@ def analyze(path, settings: EngineSettings, existing=(), progress: Optional[Call
     report("hash", 0, 1, "حساب بصمة الملف")
     sha = sha256_file(path)
 
-    cmd, tessdata = find_tesseract(settings)
-    engine = TesseractEngine(langs=settings.ocr_langs, tesseract_cmd=cmd, tessdata_dir=tessdata)
-    if not engine.is_available():
-        warnings.append("محرك OCR (Tesseract) غير موجود: ستُقرأ ملفات PDF النصية فقط.")
-        engine = None
+    engine, eng_warnings = make_ocr_engine(settings)
+    warnings.extend(eng_warnings)
     doc = read_document(path, engine, ReaderOptions(mode=settings.read_mode),
                         progress=lambda i, n, st: report("read", i, n, f"قراءة الصفحة {i} من {n}"),
                         cancel_event=cancel_event)
