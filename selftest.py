@@ -21,14 +21,27 @@ import time
 import traceback
 
 
+_OUT = None
+
+
+def _dump(report):
+    """يكتب التقرير بعد كل فحص: إن انهار البرنامج انهياراً أصلياً يبقى ما سبقه ظاهراً."""
+    if _OUT:
+        with open(_OUT, "w", encoding="utf-8") as f:
+            json.dump(report, f, ensure_ascii=False, indent=2)
+
+
 def _check(report, name, fn):
     t = time.time()
+    report[name] = {"ok": False, "error": "بدأ ولم ينتهِ (انهيار؟)"}
+    _dump(report)
     try:
         detail = fn()
         report[name] = {"ok": True, "detail": detail, "seconds": round(time.time() - t, 2)}
     except Exception as e:
         report[name] = {"ok": False, "error": f"{type(e).__name__}: {e}",
                         "trace": traceback.format_exc()[-2000:]}
+    _dump(report)
 
 
 def _arabic_font():
@@ -40,6 +53,11 @@ def _arabic_font():
 
 
 def run(out_path):
+    global _OUT
+    _OUT = out_path
+    import faulthandler
+    crash = open(out_path + ".crash.txt", "w", encoding="utf-8")
+    faulthandler.enable(crash, all_threads=True)      # مكان أي انهيار أصلي (DLL/OpenCV)
     report = {"python": sys.version, "frozen": bool(getattr(sys, "frozen", False))}
     # مجلد عمل باسم عربي عمداً: يكشف مشاكل المسارات غير اللاتينية على ويندوز
     work = os.path.join(tempfile.mkdtemp(prefix="archive_selftest_"), "مجلد اختبار عربي")
