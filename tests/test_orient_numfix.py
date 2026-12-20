@@ -189,6 +189,22 @@ def test_number_with_letter_is_read_in_logical_order():
     assert line.text == "٤٥/ت/٢٠٢٦ العدد:"
 
 
+@pytest.mark.skipif(numfix.LineRecognizer.get() is None, reason="نموذج قراءة الأرقام غير متوفر")
+def test_numeral_model_runs_without_fonts():
+    """تشغيل النموذج فعلاً على كل نظام (لا يعتمد على خط): كشف انهيار المشغّل في ويندوز مبكراً."""
+    rec = numfix.LineRecognizer.get()
+    img = np.full((48, 200), 255, np.uint8)
+    for x in range(20, 180, 30):
+        img[10:38, x:x + 6] = 0
+    text, conf = rec.recognize(img)
+    assert isinstance(text, str) and 0.0 <= conf <= 1.0
+    try:
+        import onnxruntime  # noqa: F401
+        assert rec.backend == "onnxruntime"
+    except ImportError:
+        assert rec.backend == "cv2.dnn"
+
+
 def test_implausible_year_is_rejected():
     assert numfix._plausible_years("٤٥/ت/٢٠٢٦") and numfix._plausible_years("٢/٢/١٩٩٨")
     assert not numfix._plausible_years("٢/٢/٢٩٣٦")

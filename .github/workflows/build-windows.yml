@@ -48,7 +48,7 @@ jobs:
           "VERSION = `"3.0.${{ github.run_number }}`"" | Out-File -Encoding utf8 ui/_version.py
           pyinstaller --noconfirm --onedir --windowed --name "$env:APP_NAME" `
             --add-data "ui/fonts;ui/fonts" --add-data "ui_qml/qml;ui_qml/qml" --add-data "models/ocr;models/ocr" `
-            --hidden-import PySide6.QtQuick --hidden-import PySide6.QtQuickControls2 --hidden-import PySide6.QtPrintSupport `
+            --hidden-import PySide6.QtQuick --hidden-import PySide6.QtQuickControls2 --hidden-import PySide6.QtPrintSupport --hidden-import onnxruntime `
             --collect-submodules winrt `
             --exclude-module PyQt5 --exclude-module paddle --exclude-module paddleocr `
             --exclude-module pytest main.py

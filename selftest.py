@@ -103,7 +103,7 @@ def run(out_path):
     _check(report, "ocr", ocr)
 
     def smart_reading():
-        # نموذج الأرقام الهندية (ONNX عبر OpenCV) مرفق ويعمل، والصفحة المقلوبة تُكتشف وتُعدَّل
+        # نموذج الأرقام الهندية (ONNX عبر onnxruntime) مرفق ويعمل، والصفحة المقلوبة تُكتشف وتُعدَّل
         import cv2
         import numpy as np
         import pymupdf
@@ -113,6 +113,8 @@ def run(out_path):
         rec = numfix.LineRecognizer.get()
         if rec is None:
             raise RuntimeError(f"نموذج الأرقام غير موجود (model_dir={numfix.model_dir()})")
+        if rec.backend != "onnxruntime":
+            raise RuntimeError(f"onnxruntime غير مرفق (المشغّل: {rec.backend})")
         font = _arabic_font()
         doc = pymupdf.open()
         page = doc.new_page(width=300, height=80)
@@ -140,7 +142,7 @@ def run(out_path):
         found = [w for w in ("وزارة", "التخطيط", "العدد", "صيانة", "المباني") if w in d.text]
         if d.pages[0].rotation != 180 or len(found) < 3:
             raise RuntimeError(f"الصفحة المقلوبة لم تُصحَّح: rotation={d.pages[0].rotation} text={d.text[:120]!r}")
-        return {"model_dir": numfix.model_dir(), "digits": digits, "digits_conf": round(conf, 2),
+        return {"model_dir": numfix.model_dir(), "backend": rec.backend, "digits": digits, "digits_conf": round(conf, 2),
                 "upside_down_rotation": d.pages[0].rotation, "found_words": found}
     _check(report, "smart_reading", smart_reading)
 

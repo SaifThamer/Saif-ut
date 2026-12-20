@@ -54,7 +54,7 @@
       ]
     },
     "numeral_reader": {
-      "_note": "يعيد قراءة الأرقام الهندية التي يشوّهها Tesseract في الكتب الممسوحة (archive_ai/numfix.py). الملفات محفوظة في المستودع (models/ocr) وتُرفق مع البرنامج؛ تعمل عبر OpenCV dnn دون أي اتصال.",
+      "_note": "يعيد قراءة الأرقام الهندية التي يشوّهها Tesseract في الكتب الممسوحة (archive_ai/numfix.py). الملفات محفوظة في المستودع (models/ocr) وتُرفق مع البرنامج؛ تعمل عبر onnxruntime على المعالج دون أي اتصال.",
       "status": "مفعّل افتراضياً",
       "source_model": "arabic_PP-OCRv5_mobile_rec",
       "source": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/arabic_PP-OCRv5_mobile_rec_infer.tar",
@@ -73,7 +73,7 @@
           "note": "PostProcess.character_dict من inference.yml (747 محرفاً)"
         }
       ],
-      "runtime": "opencv-python (cv2.dnn.readNetFromONNX)",
+      "runtime": "onnxruntime 1.32.0 (CPU فقط، MIT)؛ احتياطياً cv2.dnn — انهار في نسخة ويندوز المبنية بـ OpenCV 5.1",
       "measured": {
         "samples": "12 عينة اصطناعية (tools/eval_fields.py)",
         "fields_correct_before": 83,

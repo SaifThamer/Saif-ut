@@ -74,14 +74,34 @@ def model_dir():
 
 
 class LineRecognizer:
-    """مُعرِّف سطر/كلمة واحدة بنموذج PP-OCRv5 العربي (ONNX عبر cv2.dnn)."""
+    """
+    مُعرِّف سطر/كلمة واحدة بنموذج PP-OCRv5 العربي (ONNX).
+    المشغّل: onnxruntime (CPU فقط) — وإن لم يتوفر فـ cv2.dnn. ملاحظة مقيسة: cv2.dnn في OpenCV 5.1
+    انهار انهياراً أصلياً (0xC0000409) عند تشغيل هذا النموذج في نسخة ويندوز المبنية، بينما يعمل على Linux.
+    """
     _lock = threading.Lock()
     _shared = None
 
-    def __init__(self, folder):
-        # cv2.readNetFromONNX لا يفتح مسارات غير لاتينية على ويندوز: نقرأ الملف بايتات
+    def __init__(self, folder, backend=None):
+        # نقرأ الملف بايتات: بعض المشغّلات لا تفتح المسارات غير اللاتينية على ويندوز
         with open(os.path.join(folder, "arabic_rec.onnx"), "rb") as f:
-            self.net = cv2.dnn.readNetFromONNX(np.frombuffer(f.read(), np.uint8))
+            data = f.read()
+        self.sess = self.net = None
+        if backend in (None, "onnxruntime"):
+            try:
+                import onnxruntime as ort
+                so = ort.SessionOptions()
+                so.intra_op_num_threads = 1          # الصفحات تُقرأ بالتوازي أصلاً
+                so.log_severity_level = 3
+                # CPU فقط صراحةً: لا مزوّد بعيد ولا GPU
+                self.sess = ort.InferenceSession(data, so, providers=["CPUExecutionProvider"])
+                self.input_name = self.sess.get_inputs()[0].name
+            except ImportError:
+                if backend == "onnxruntime":
+                    raise
+        if self.sess is None:
+            self.net = cv2.dnn.readNetFromONNX(np.frombuffer(data, np.uint8))
+        self.backend = "onnxruntime" if self.sess is not None else "cv2.dnn"
         with open(os.path.join(folder, "arabic_dict.txt"), encoding="utf-8") as f:
             chars = [ln.rstrip("\n") for ln in f]
         self.chars = ["<blank>"] + chars + [" "]
@@ -109,9 +129,12 @@ class LineRecognizer:
         img = cv2.resize(gray, (nw, 48), interpolation=cv2.INTER_CUBIC if h < 48 else cv2.INTER_AREA)
         img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR).astype(np.float32)
         blob = ((img / 255.0 - 0.5) / 0.5).transpose(2, 0, 1)[None]
-        with self._lock:                         # cv2.dnn.Net ليس آمناً بين الخيوط
-            self.net.setInput(blob)
-            out = self.net.forward()[0]
+        if self.sess is not None:                # جلسة onnxruntime آمنة بين الخيوط
+            out = self.sess.run(None, {self.input_name: np.ascontiguousarray(blob)})[0][0]
+        else:
+            with self._lock:                     # cv2.dnn.Net ليس آمناً بين الخيوط
+                self.net.setInput(blob)
+                out = self.net.forward()[0]
         idx, prob = out.argmax(1), out.max(1)
         res, ps, prev = [], [], -1
         for i, p in zip(idx, prob):
