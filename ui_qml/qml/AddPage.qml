@@ -27,52 +27,81 @@ PageBase {
         else { errBox.message = r.message; errBox.open() }
     }
 
-    ScrollView {
+    ColumnLayout {
         anchors.fill: parent
-        contentWidth: availableWidth
-        clip: true
-        ColumnLayout {
-            width: parent.width
-            spacing: 20
-            Item { height: 4 }
-            PageHeader {
-                Layout.fillWidth: true
-                Layout.leftMargin: 32
-                Layout.rightMargin: 32
-                title: Editor.editingId >= 0 ? "تعديل الكتاب رقم " + Editor.editingId : "إضافة كتاب جديد"
-                subtitle: "أدخل تفاصيل الكتاب يدوياً — أو استخدم «القراءة الذكية» لاستخراجها تلقائياً من الكتب على هذا الجهاز."
-                Btn { visible: Editor.editingId >= 0; kind: "ghost"; text: "إلغاء التعديل"; iconName: "x"
-                      onClicked: Editor.clear() }
-            }
-            Card {
-                visible: Editor.cloudEnabled
-                Layout.fillWidth: true
-                Layout.leftMargin: 32
-                Layout.rightMargin: 32
-                RowLayout {
-                    Txt { text: "استخراج سحابي (مفعّل يدوياً في config.json): يُرسل الملف إلى خوادم خارجية."
-                          Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone; color: Theme.warn }
-                    Btn { text: "اختيار ملف واستخراج البيانات"; onClicked: Editor.cloudExtract() }
+        spacing: 0
+        ScrollView {
+            id: sv
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            contentWidth: availableWidth
+            clip: true
+            ColumnLayout {
+                width: Math.min(sv.availableWidth - 64, 880)
+                x: (sv.availableWidth - width) / 2
+                spacing: 16
+                Item { height: 8 }
+                Rectangle {                        // وضع التعديل
+                    visible: Editor.editingId >= 0
+                    Layout.fillWidth: true
+                    implicitHeight: 48
+                    radius: 12
+                    color: Theme.infoSoft
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 14
+                        spacing: 10
+                        Icon { name: "edit"; tint: Theme.info; size: 17 }
+                        Txt { text: "تعديل الكتاب رقم " + Editor.editingId; color: Theme.info; strong: true
+                              Layout.fillWidth: true }
+                        Btn { kind: "subtle"; compact: true; text: "إلغاء التعديل"; iconName: "x"; onClicked: Editor.clear() }
+                    }
                 }
+                Card {
+                    visible: Editor.cloudEnabled
+                    Layout.fillWidth: true
+                    RowLayout {
+                        Txt { text: "استخراج سحابي (مفعّل يدوياً في config.json): يُرسل الملف إلى خوادم خارجية."
+                              Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone; color: Theme.warn }
+                        Btn { text: "اختيار ملف واستخراج البيانات"; onClicked: Editor.cloudExtract() }
+                    }
+                }
+                Card {
+                    Layout.fillWidth: true
+                    pad: 28
+                    RowLayout {
+                        Layout.bottomMargin: 8
+                        spacing: 10
+                        Rectangle { width: 34; height: 34; radius: 10; color: Theme.primarySoft
+                                    Icon { anchors.centerIn: parent; name: "file"; tint: Theme.primary; size: 17 } }
+                        ColumnLayout {
+                            spacing: 0
+                            Layout.fillWidth: true
+                            Txt { text: "بيانات الكتاب"; strong: true; size: 15.5 }
+                            Txt { text: "أو استخدم «القراءة الذكية» لاستخراجها تلقائياً"; soft: true; size: 12 }
+                        }
+                    }
+                    LetterForm { id: form; objectName: "addForm"; Layout.fillWidth: true }
+                }
+                Item { height: 16 }
             }
-            Card {
-                Layout.fillWidth: true
-                Layout.leftMargin: 32
-                Layout.rightMargin: 32
-                pad: 28
-                LetterForm { id: form; objectName: "addForm"; Layout.fillWidth: true }
-            }
+        }
+        Rectangle {                                // شريط الإجراءات الثابت
+            Layout.fillWidth: true
+            implicitHeight: 68
+            color: Theme.surface
+            Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: Theme.border }
             RowLayout {
-                Layout.leftMargin: 32
-                Layout.rightMargin: 32
+                width: Math.min(parent.width - 64, 880)
+                anchors.centerIn: parent
                 spacing: 10
                 Btn { objectName: "addSave"; kind: "primary"; iconName: "check"; Layout.preferredWidth: 200
-                      text: Editor.editingId >= 0 ? "مراجعة وحفظ التعديل" : "مراجعة وحفظ"
+                      text: Editor.editingId >= 0 ? "حفظ التعديل" : "حفظ الكتاب"
                       onClicked: ap.startSave() }
-                Btn { text: "تفريغ الحقول"; iconName: "refresh"; onClicked: Editor.clear() }
+                Btn { kind: "ghost"; text: "تفريغ الحقول"; iconName: "refresh"; onClicked: Editor.clear() }
                 Item { Layout.fillWidth: true }
             }
-            Item { height: 24 }
         }
     }
 

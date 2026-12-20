@@ -1,40 +1,29 @@
 import QtQuick
 import QtQuick.Layouts
 
-// بطاقة بحواف دائرية وظل ناعم متدرج؛ المحتوى عمود (ColumnLayout)
+// بطاقة مسطحة بحدّ رفيع وظل خفيف جداً؛ المحتوى عمود (ColumnLayout)
 Rectangle {
     id: card
     default property alias content: body.data
-    property int pad: 22
+    property int pad: 20
     property alias spacing: body.spacing
     property bool elevated: true
-    radius: 18
+    radius: 14
     color: Theme.surface
     border.color: Theme.border
     border.width: 1
     implicitWidth: body.implicitWidth + pad * 2
     implicitHeight: body.implicitHeight + pad * 2
 
-    Rectangle {                       // ظل قريب
+    Rectangle {                       // ظل ناعم
         z: -1
         visible: card.elevated
         anchors.fill: parent
-        anchors.topMargin: 2
-        anchors.bottomMargin: -3
-        radius: card.radius + 1
+        anchors.topMargin: 1
+        anchors.bottomMargin: -2
+        radius: card.radius
         color: Theme.shadow
-        opacity: Theme.dark ? 0.45 : 0.05
-    }
-    Rectangle {                       // ظل بعيد
-        z: -2
-        visible: card.elevated
-        anchors.fill: parent
-        anchors.margins: -3
-        anchors.topMargin: 6
-        anchors.bottomMargin: -12
-        radius: card.radius + 6
-        color: Theme.shadow
-        opacity: Theme.dark ? 0.25 : 0.035
+        opacity: Theme.dark ? 0.35 : 0.04
     }
     ColumnLayout {
         id: body

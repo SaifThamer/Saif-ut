@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 
-// زر بأنواع: primary | gold | secondary | ghost | danger | light
+// زر بأنواع: primary | gold | secondary | ghost | danger | light | subtle
 Button {
     id: b
     property string kind: "secondary"
@@ -12,23 +12,25 @@ Button {
     font.family: Theme.font
     font.pixelSize: compact ? 13 : 14
     font.weight: Font.DemiBold
-    topPadding: compact ? 7 : 11
-    bottomPadding: compact ? 7 : 11
-    leftPadding: compact ? 12 : 20
-    rightPadding: compact ? 12 : 20
-    opacity: enabled ? 1 : 0.45
-    scale: down ? 0.97 : 1
-    Behavior on scale { NumberAnimation { duration: 90 } }
+    topPadding: compact ? 6 : 9
+    bottomPadding: compact ? 6 : 9
+    leftPadding: compact ? 12 : 16
+    rightPadding: compact ? 12 : 16
+    opacity: enabled ? 1 : 0.42
+    scale: down ? 0.98 : 1
+    Behavior on scale { NumberAnimation { duration: 80 } }
 
     readonly property color fg: kind === "primary" ? Theme.onPrimary
                               : kind === "gold" ? "#FFFFFF"
                               : kind === "light" ? "#FFFFFF"
                               : kind === "danger" ? Theme.bad
-                              : kind === "ghost" ? Theme.primary : Theme.text
+                              : kind === "ghost" ? Theme.primary
+                              : kind === "subtle" ? Theme.primary : Theme.textSoft
     readonly property color bg: kind === "primary" ? (hovered ? Theme.primaryHover : Theme.primary)
                               : kind === "gold" ? (hovered ? Theme.goldBright : Theme.gold)
                               : kind === "danger" ? (hovered ? Theme.badSoft : "transparent")
                               : kind === "ghost" ? (hovered ? Theme.primarySoft : "transparent")
+                              : kind === "subtle" ? (hovered ? Qt.darker(Theme.primarySoft, Theme.dark ? 0.8 : 1.04) : Theme.primarySoft)
                               : kind === "light" ? (hovered ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(1, 1, 1, 0.12))
                               : (hovered ? Theme.sunken : Theme.surface)
 
@@ -38,12 +40,12 @@ Button {
         Row {
             id: row
             anchors.centerIn: parent
-            spacing: 8
+            spacing: 7
             Icon {
                 visible: b.iconName !== ""
                 name: b.iconName
                 tint: b.fg
-                size: b.compact ? 16 : 18
+                size: b.compact ? 15 : 17
                 anchors.verticalCenter: parent.verticalCenter
             }
             Text {
@@ -56,13 +58,14 @@ Button {
         }
     }
     background: Rectangle {
-        radius: b.compact ? 9 : 11
+        implicitHeight: b.compact ? 32 : 40
+        radius: b.compact ? 8 : 10
         color: b.bg
         border.width: (b.kind === "secondary" || b.kind === "danger" || b.kind === "light") ? 1 : 0
-        border.color: b.kind === "danger" ? Theme.bad
+        border.color: b.kind === "danger" ? (b.hovered ? Theme.bad : Qt.lighter(Theme.bad, Theme.dark ? 0.7 : 1.6))
                     : b.kind === "light" ? Qt.rgba(1, 1, 1, 0.35)
                     : (b.hovered ? Theme.borderStrong : Theme.border)
-        Behavior on color { ColorAnimation { duration: 120 } }
+        Behavior on color { ColorAnimation { duration: 110 } }
         Rectangle {
             visible: b.visualFocus
             anchors.fill: parent
@@ -71,7 +74,7 @@ Button {
             color: "transparent"
             border.width: 2
             border.color: Theme.focus
-            opacity: 0.5
+            opacity: 0.45
         }
     }
 }

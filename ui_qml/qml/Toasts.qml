@@ -5,7 +5,7 @@ import QtQuick.Layouts
 Column {
     id: host
     spacing: 10
-    width: 400
+    width: 380
     function show(kind, title, text) { toastModel.append({"kind": kind, "title": title, "body": text}) }
     ListModel { id: toastModel }
     Repeater {
@@ -16,7 +16,7 @@ Column {
                                           : kind === "bad" ? Theme.bad : Theme.info
             width: host.width
             height: col.implicitHeight + 28
-            radius: 14
+            radius: 12
             color: Theme.surface
             border.color: Theme.border
             opacity: 0
@@ -24,21 +24,18 @@ Column {
             Behavior on opacity { NumberAnimation { duration: 200 } }
             Rectangle { z: -1; anchors.fill: parent; anchors.topMargin: 4; anchors.bottomMargin: -8
                         radius: 16; color: Theme.shadow; opacity: Theme.dark ? 0.5 : 0.10 }
-            Rectangle {
-                width: 4; radius: 2; color: toast.accent
-                anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.right: parent.right
-                anchors.margins: 10
-            }
+
             RowLayout {
                 anchors.fill: parent
                 anchors.margins: 14
-                anchors.rightMargin: 24
-                spacing: 12
-                Icon {
+                                spacing: 12
+                Rectangle {
                     Layout.alignment: Qt.AlignTop
-                    name: kind === "ok" ? "check" : kind === "bad" ? "x" : kind === "warn" ? "alert" : "info"
-                    tint: toast.accent
-                    size: 20
+                    width: 30; height: 30; radius: 9
+                    color: kind === "ok" ? Theme.okSoft : kind === "bad" ? Theme.badSoft : kind === "warn" ? Theme.warnSoft : Theme.infoSoft
+                    Icon { anchors.centerIn: parent
+                           name: kind === "ok" ? "check" : kind === "bad" ? "x" : kind === "warn" ? "alert" : "info"
+                           tint: toast.accent; size: 16 }
                 }
                 ColumnLayout {
                     id: col

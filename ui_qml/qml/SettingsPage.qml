@@ -30,58 +30,53 @@ PageBase {
         property string heading: ""
         property string iconName: ""
         Layout.fillWidth: true
-        Layout.leftMargin: 32
-        Layout.rightMargin: 32
         pad: 24
         RowLayout {
-            spacing: 12
-            Rectangle { width: 38; height: 38; radius: 11; color: Theme.primarySoft
-                        Icon { anchors.centerIn: parent; name: iconName; tint: Theme.primary; size: 19 } }
-            Txt { text: heading; size: 17; strong: true; Layout.fillWidth: true }
+            spacing: 10
+            Layout.bottomMargin: 4
+            Rectangle { width: 32; height: 32; radius: 9; color: Theme.primarySoft
+                        Icon { anchors.centerIn: parent; name: iconName; tint: Theme.primary; size: 16 } }
+            Txt { text: heading; size: 15.5; strong: true; Layout.fillWidth: true }
         }
     }
 
     ScrollView {
+        id: sv
         anchors.fill: parent
-        anchors.bottomMargin: 78
+        anchors.bottomMargin: 68
         contentWidth: availableWidth
         clip: true
         ColumnLayout {
-            width: parent.width
-            spacing: 18
+            width: Math.min(sv.availableWidth - 64, 900)
+            x: (sv.availableWidth - width) / 2
+            spacing: 16
             Item { height: 4 }
-            PageHeader {
-                Layout.fillWidth: true
-                Layout.leftMargin: 32
-                Layout.rightMargin: 32
-                title: "الإعدادات"
-                subtitle: "كل المحركات تعمل على هذا الجهاز دون إنترنت."
-            }
-
             Section {
                 heading: "المظهر"; iconName: "sun"
                 RowLayout {
                     spacing: 16
                     Repeater {
-                        model: [{"key": "light", "text": "فاتح", "bg": "#F3F5F9", "side": "#0C1A31", "card": "#FFFFFF"},
-                                {"key": "dark", "text": "داكن", "bg": "#0A111E", "side": "#060C17", "card": "#111A2B"}]
+                        model: [{"key": "light", "text": "فاتح", "bg": "#F5F7FA", "side": "#FFFFFF", "card": "#FFFFFF"},
+                                {"key": "dark", "text": "داكن", "bg": "#0E1319", "side": "#121920", "card": "#151C24"}]
                         Rectangle {
                             readonly property bool on: App.theme === modelData.key
                             width: 190; height: 120; radius: 14
                             color: Theme.surface
                             border.width: on ? 2 : 1
-                            border.color: on ? Theme.gold : Theme.border
+                            border.color: on ? Theme.primary : Theme.border
                             Rectangle {
                                 anchors.fill: parent; anchors.margins: 10; anchors.bottomMargin: 36
                                 radius: 8; color: modelData.bg; clip: true
-                                Rectangle { anchors.right: parent.right; width: 34; height: parent.height; color: modelData.side }
+                                Rectangle { anchors.right: parent.right; width: 34; height: parent.height; color: modelData.side
+                                            border.color: modelData.key === "light" ? "#E4E8EE" : "transparent" }
+                                Rectangle { x: 10; y: 10; width: 30; height: 6; radius: 3; color: "#0B6E99"; visible: false }
                                 Rectangle { x: 10; y: 10; width: 90; height: 18; radius: 4; color: modelData.card }
                                 Rectangle { x: 10; y: 34; width: 120; height: 18; radius: 4; color: modelData.card }
                             }
                             RowLayout {
                                 anchors.bottom: parent.bottom; anchors.bottomMargin: 8
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                Icon { name: parent.parent.on ? "check" : ""; tint: Theme.gold; size: 16; visible: parent.parent.on }
+                                Icon { name: parent.parent.on ? "check" : ""; tint: Theme.primary; size: 16; visible: parent.parent.on }
                                 Txt { text: modelData.text; strong: parent.parent.on }
                             }
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
@@ -192,13 +187,12 @@ PageBase {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        height: 78
+        height: 68
         color: Theme.surface
         Rectangle { width: parent.width; height: 1; color: Theme.border }
         RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 32
-            anchors.rightMargin: 32
+            width: Math.min(parent.width - 64, 900)
+            anchors.centerIn: parent
             Txt { text: "تُحفظ الإعدادات في مجلد بيانات البرنامج على هذا الجهاز."; soft: true; size: 12.5; Layout.fillWidth: true }
             Btn { objectName: "settingsSave"; kind: "primary"; text: "حفظ الإعدادات"; iconName: "check"; onClicked: sp.save() }
         }

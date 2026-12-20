@@ -8,17 +8,17 @@ Switch {
     font.pixelSize: 14
     hoverEnabled: true
     indicator: Rectangle {
-        implicitWidth: 44
-        implicitHeight: 24
+        implicitWidth: 40
+        implicitHeight: 22
         x: s.mirrored ? s.width - width - s.rightPadding : s.leftPadding
         y: (s.height - height) / 2
-        radius: 12
+        radius: 11
         color: s.checked ? Theme.primary : Theme.borderStrong
         Behavior on color { ColorAnimation { duration: 140 } }
         Rectangle {
-            width: 18
-            height: 18
-            radius: 9
+            width: 16
+            height: 16
+            radius: 8
             y: 3
             x: (s.checked !== s.mirrored) ? parent.width - width - 3 : 3
             color: "#FFFFFF"

@@ -56,18 +56,25 @@ Window {
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 22
-            spacing: 16
+            spacing: 0
 
             // ---- رأس النافذة
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 72
+                color: Theme.surface
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.border }
             RowLayout {
-                spacing: 14
-                Rectangle { width: 46; height: 46; radius: 13; color: Theme.primarySoft
-                            Icon { anchors.centerIn: parent; name: "file"; tint: Theme.primary; size: 22 } }
+                anchors.fill: parent
+                anchors.leftMargin: 22
+                anchors.rightMargin: 22
+                spacing: 12
+                Rectangle { width: 40; height: 40; radius: 11; color: Theme.primarySoft
+                            Icon { anchors.centerIn: parent; name: "file"; tint: Theme.primary; size: 19 } }
                 ColumnLayout {
-                    spacing: 3
+                    spacing: 4
                     Layout.fillWidth: true
-                    Txt { text: Reader.summary.name || ""; size: 19; strong: true; Layout.fillWidth: true }
+                    Txt { text: Reader.summary.name || ""; size: 16; strong: true; Layout.fillWidth: true }
                     Row {
                         spacing: 8
                         Pill { text: (Reader.summary.pages || 0) + " صفحة"; iconName: "file" }
@@ -80,11 +87,19 @@ Window {
                                visible: (Reader.summary.duplicates || 0) > 0; iconName: "alert" }
                     }
                 }
+                Row {                              // تقدّم القائمة
+                    spacing: 8
+                    visible: (Reader.counts.total || 0) > 1
+                    Txt { text: "المتبقي في القائمة"; soft: true; size: 12.5; anchors.verticalCenter: parent.verticalCenter }
+                    Pill { text: String(Reader.counts.pending || 0); tone: "primary"; anchors.verticalCenter: parent.verticalCenter }
+                }
+            }
             }
 
             RowLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                Layout.margins: 20
                 spacing: 18
 
                 // ---- الحقول
@@ -126,21 +141,25 @@ Window {
                     TabBar {
                         id: tabs
                         Layout.fillWidth: true
-                        background: Rectangle { color: "transparent" }
+                        padding: 4
+                        spacing: 4
+                        background: Rectangle { color: Theme.sunken; radius: 10 }
                         Repeater {
                             model: ["الصفحة الأصلية", "النص المقروء", "الملاحظات والتكرار"]
                             TabButton {
                                 id: tb
                                 text: modelData
                                 font.family: Theme.font
-                                font.pixelSize: 14
+                                font.pixelSize: 13
                                 font.weight: tabs.currentIndex === index ? Font.Bold : Font.Normal
+                                implicitHeight: 32
                                 contentItem: Text { text: tb.text; font: tb.font; horizontalAlignment: Text.AlignHCenter
+                                                    verticalAlignment: Text.AlignVCenter
                                                     color: tabs.currentIndex === index ? Theme.primary : Theme.muted }
                                 background: Rectangle {
-                                    color: "transparent"
-                                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 3; radius: 2
-                                                color: tabs.currentIndex === index ? Theme.gold : Theme.border }
+                                    radius: 8
+                                    color: tabs.currentIndex === index ? Theme.surface : (tb.hovered ? Qt.rgba(1, 1, 1, Theme.dark ? 0.04 : 0.5) : "transparent")
+                                    border.color: tabs.currentIndex === index ? Theme.border : "transparent"
                                 }
                             }
                         }
@@ -167,7 +186,7 @@ Window {
                                           tip: "تدوير الصفحة مع عقارب الساعة وإعادة القراءة"
                                           onClicked: Reader.rotatePage(rw.pageNo, 90) }
                                 Txt { visible: Reader.busy; text: Reader.progressText || "جارٍ إعادة القراءة…"
-                                      color: Theme.gold; size: 12 }
+                                      color: Theme.primary; size: 12 }
                                 Item { Layout.fillWidth: true }
                                 Txt { text: "اضغط مؤشر الحقل لتظليل سطره"; soft: true; size: 12 }
                             }
@@ -245,14 +264,23 @@ Window {
                 }
             }
 
-            // ---- الأزرار
-            RowLayout {
-                spacing: 10
-                Btn { objectName: "reviewSave"; kind: "primary"; text: "حفظ"; iconName: "check"
-                      Layout.preferredWidth: 180; onClicked: rw.startSave() }
-                Btn { text: "تخطي هذا الكتاب"; iconName: "skip"; onClicked: Reader.skipCurrent() }
-                Item { Layout.fillWidth: true }
-                Btn { kind: "ghost"; text: "إغلاق دون حفظ"; iconName: "x"; onClicked: Reader.closeReview() }
+            // ---- الأزرار (شريط ثابت)
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 68
+                color: Theme.surface
+                Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: Theme.border }
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 22
+                    anchors.rightMargin: 22
+                    spacing: 10
+                    Btn { objectName: "reviewSave"; kind: "primary"; text: "حفظ"; iconName: "check"
+                          Layout.preferredWidth: 170; onClicked: rw.startSave() }
+                    Btn { text: "تخطي هذا الكتاب"; iconName: "skip"; onClicked: Reader.skipCurrent() }
+                    Item { Layout.fillWidth: true }
+                    Btn { kind: "ghost"; text: "إغلاق دون حفظ"; iconName: "x"; onClicked: Reader.closeReview() }
+                }
             }
         }
 

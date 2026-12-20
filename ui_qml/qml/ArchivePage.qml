@@ -8,12 +8,14 @@ PageBase {
     property int pendingDelete: -1
     // الأعمدة: المفتاح، العنوان، العرض النسبي
     readonly property var cols: [
-        {"key": "id", "title": "م", "w": 0.05}, {"key": "directionText", "title": "الاتجاه", "w": 0.08},
-        {"key": "number", "title": "رقم الكتاب", "w": 0.11}, {"key": "date", "title": "تاريخ الكتاب", "w": 0.10},
-        {"key": "sender", "title": "الجهة", "w": 0.20}, {"key": "recipient", "title": "إلى", "w": 0.12},
-        {"key": "subject", "title": "عنوان الكتاب", "w": 0.20}, {"key": "notes", "title": "الملاحظات", "w": 0.14}]
+        {"key": "id", "title": "م", "w": 0.05}, {"key": "directionText", "title": "الاتجاه", "w": 0.09},
+        {"key": "number", "title": "رقم الكتاب", "w": 0.12}, {"key": "date", "title": "التاريخ", "w": 0.10},
+        {"key": "sender", "title": "الجهة", "w": 0.20}, {"key": "recipient", "title": "إلى", "w": 0.11},
+        {"key": "subject", "title": "عنوان الكتاب", "w": 0.22}, {"key": "notes", "title": "الملاحظات", "w": 0.11}]
+    readonly property int actionsW: 210
 
     function focusSearch() { search.forceActiveFocus() }
+    function searchFor(q) { search.text = q; run(); search.forceActiveFocus() }
     function params() {
         return {"keyword": search.text, "senderType": typeBox.currentIndex > 0 ? typeBox.currentText : "",
                 "number": numberBox.text, "direction": dirBox.currentValue || "",
@@ -29,31 +31,25 @@ PageBase {
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 32
-        anchors.topMargin: 26
-        spacing: 18
-
-        PageHeader {
-            Layout.fillWidth: true
-            title: "الأرشيف والبحث"
-            subtitle: "ابحث في الجهة والموضوع والملاحظات ورقم الكتاب، وفي النص الكامل للكتب المقروءة."
-        }
+        anchors.topMargin: 24
+        spacing: 16
 
         Card {
             Layout.fillWidth: true
-            pad: 18
-            spacing: 12
+            pad: 14
+            spacing: 10
             RowLayout {
-                spacing: 12
+                spacing: 10
                 Field { id: search; objectName: "archiveSearch"; Layout.fillWidth: true; iconName: "search"
-                        placeholderText: "ابحث… (يبدأ البحث أثناء الكتابة)"
+                        placeholderText: "ابحث بالموضوع أو الجهة أو الرقم أو نص الكتاب…"
                         onTextChanged: debounce.restart(); onAccepted: arc.run() }
-                Select { id: dirBox; Layout.preferredWidth: 190; textRole: "text"; valueRole: "key"
+                Select { id: dirBox; Layout.preferredWidth: 170; textRole: "text"; valueRole: "key"
                          model: [{"key": "", "text": "وارد وصادر ومتفرقة"}, {"key": "incoming", "text": "وارد"},
                                  {"key": "outgoing", "text": "صادر"}, {"key": "misc", "text": "متفرقة"}]
                          onActivated: arc.run() }
-                Select { id: typeBox; Layout.preferredWidth: 180; model: ["كل أنواع الجهات"].concat(Archive.senderTypes)
+                Select { id: typeBox; Layout.preferredWidth: 170; model: ["كل أنواع الجهات"].concat(Archive.senderTypes)
                          onActivated: arc.run() }
-                Field { id: numberBox; Layout.preferredWidth: 150; placeholderText: "رقم الكتاب"
+                Field { id: numberBox; Layout.preferredWidth: 140; placeholderText: "رقم الكتاب"
                         onTextChanged: debounce.restart() }
             }
             RowLayout {
@@ -66,7 +62,7 @@ PageBase {
                 DateField { id: to; visible: dates.checked; Layout.preferredWidth: 170
                             text: Qt.formatDate(new Date(), "yyyy-MM-dd"); onTextChanged: if (dates.checked) debounce.restart() }
                 Item { Layout.fillWidth: true }
-                Btn { compact: true; text: "إظهار الكل"; iconName: "refresh"; onClicked: arc.reset() }
+                Btn { compact: true; kind: "ghost"; text: "مسح عوامل التصفية"; iconName: "refresh"; onClicked: arc.reset() }
             }
         }
 
@@ -78,26 +74,27 @@ PageBase {
             // رأس الجدول
             Rectangle {
                 Layout.fillWidth: true
-                height: 48
+                height: 42
                 color: Theme.surfaceAlt
-                radius: 18
-                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 18; color: Theme.surfaceAlt }
+                radius: 14
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 14; color: Theme.surfaceAlt }
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.border }
                 Row {
+                    id: headRow
                     anchors.fill: parent
-                    anchors.leftMargin: 16
+                    anchors.leftMargin: 16 + arc.actionsW
                     anchors.rightMargin: 16
                     Repeater {
                         model: arc.cols
                         Item {
-                            width: (parent.width) * modelData.w
+                            width: headRow.width * modelData.w
                             height: parent.height
                             Row {
                                 anchors.verticalCenter: parent.verticalCenter
                                 anchors.left: parent.left
                                 spacing: 4
-                                Txt { text: modelData.title; strong: true; size: 13; color: Theme.textSoft }
-                                Icon { visible: Archive.sortKey === modelData.key; size: 14; tint: Theme.gold
+                                Txt { text: modelData.title; strong: true; size: 12.5; color: Theme.muted }
+                                Icon { visible: Archive.sortKey === modelData.key; size: 14; tint: Theme.primary
                                        name: Archive.sortDesc ? "chevron_down" : "chevron_down"
                                        rotation: Archive.sortDesc ? 0 : 180
                                        anchors.verticalCenter: parent.verticalCenter }
@@ -120,18 +117,26 @@ PageBase {
                     id: rowItem
                     readonly property var r: modelData
                     width: table.width
-                    height: 52
-                    color: arc.selectedId === r.id ? Theme.selection
-                         : (hm.containsMouse ? Theme.rowHover : (index % 2 ? Theme.rowAlt : Theme.surface))
-                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.border; opacity: 0.6 }
-                    Row {
+                    height: 54
+                    readonly property bool sel: arc.selectedId === r.id
+                    color: sel ? Theme.selection : (hm.containsMouse ? Theme.rowHover : Theme.surface)
+                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.border; opacity: 0.7 }
+                    MouseArea {
+                        id: hm
                         anchors.fill: parent
-                        anchors.leftMargin: 16
+                        hoverEnabled: true
+                        onClicked: arc.selectedId = rowItem.r.id
+                        onDoubleClicked: { arc.selectedId = rowItem.r.id; Archive.viewLetter(rowItem.r.id) }
+                    }
+                    Row {
+                        id: cellRow
+                        anchors.fill: parent
+                        anchors.leftMargin: 16 + arc.actionsW
                         anchors.rightMargin: 16
                         Repeater {
                             model: arc.cols
                             Item {
-                                width: parent.width * modelData.w
+                                width: cellRow.width * modelData.w
                                 height: parent.height
                                 Pill {
                                     visible: modelData.key === "directionText" && rowItem.r.direction !== ""
@@ -152,12 +157,23 @@ PageBase {
                             }
                         }
                     }
-                    MouseArea {
-                        id: hm
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: arc.selectedId = rowItem.r.id
-                        onDoubleClicked: { arc.selectedId = rowItem.r.id; Archive.viewLetter(rowItem.r.id) }
+                    Row {                          // إجراءات الصف (تظهر عند المرور أو التحديد)
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.left: parent.left
+                        anchors.leftMargin: 12
+                        LayoutMirroring.enabled: false
+                        layoutDirection: Qt.RightToLeft
+                        spacing: 2
+                        opacity: rowItem.sel || hm.containsMouse || rowHover.hovered ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: 120 } }
+                        HoverHandler { id: rowHover }
+                        IconBtn { iconName: "eye"; tip: "عرض"; onClicked: { arc.selectedId = rowItem.r.id; Archive.viewLetter(rowItem.r.id) } }
+                        IconBtn { iconName: "printer"; tip: "طباعة"; onClicked: Archive.printLetter(rowItem.r.id) }
+                        IconBtn { iconName: "download"; tip: "تنزيل"; onClicked: Archive.downloadLetter(rowItem.r.id) }
+                        IconBtn { iconName: "share"; tip: "مشاركة"; onClicked: Archive.copyLetterFile(rowItem.r.id) }
+                        IconBtn { iconName: "edit"; tip: "تعديل"; onClicked: Archive.edit(rowItem.r.id) }
+                        IconBtn { iconName: "trash"; tip: "حذف"; hoverTint: Theme.bad
+                                  onClicked: { arc.pendingDelete = rowItem.r.id; del.open() } }
                     }
                     Tip { visible: hm.containsMouse && (rowItem.r.subject.length > 40 || rowItem.r.sender.length > 40)
                           text: rowItem.r.subject + "\n" + rowItem.r.sender }
@@ -172,28 +188,19 @@ PageBase {
             }
             Rectangle {
                 Layout.fillWidth: true
-                height: 58
+                height: 52
                 color: "transparent"
                 Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: Theme.border }
                 RowLayout {
                     anchors.fill: parent
                     anchors.leftMargin: 16
-                    anchors.rightMargin: 16
-                    Txt { objectName: "resultCount"; text: "عدد النتائج: " + table.count; soft: true }
+                    anchors.rightMargin: 18
+                    spacing: 8
+                    Txt { objectName: "resultCount"; text: "عدد النتائج: " + table.count; soft: true; size: 13 }
                     Item { Layout.fillWidth: true }
-                    Btn { objectName: "archiveView"; compact: true; kind: "primary"; text: "عرض"; iconName: "eye"
-                          enabled: arc.selectedId >= 0; onClicked: Archive.viewLetter(arc.selectedId) }
-                    Btn { compact: true; text: "طباعة"; iconName: "printer"; enabled: arc.selectedId >= 0
-                          onClicked: Archive.printLetter(arc.selectedId) }
-                    Btn { compact: true; text: "تنزيل"; iconName: "download"; enabled: arc.selectedId >= 0
-                          onClicked: Archive.downloadLetter(arc.selectedId) }
-                    Btn { compact: true; text: "مشاركة"; iconName: "share"; enabled: arc.selectedId >= 0
-                          onClicked: Archive.copyLetterFile(arc.selectedId) }
-                    Rectangle { width: 1; height: 26; color: Theme.border }
-                    Btn { compact: true; text: "تعديل المحدد"; iconName: "edit"; enabled: arc.selectedId >= 0
-                          onClicked: Archive.edit(arc.selectedId) }
-                    Btn { compact: true; kind: "danger"; text: "حذف المحدد"; iconName: "trash"; enabled: arc.selectedId >= 0
-                          onClicked: { arc.pendingDelete = arc.selectedId; del.open() } }
+                    Txt { text: "انقر نقراً مزدوجاً على الكتاب لعرضه"; soft: true; size: 12; visible: arc.selectedId < 0 }
+                    Btn { objectName: "archiveView"; compact: true; kind: "primary"; text: "عرض المحدد"; iconName: "eye"
+                          visible: arc.selectedId >= 0; onClicked: Archive.viewLetter(arc.selectedId) }
                 }
             }
         }

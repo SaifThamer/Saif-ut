@@ -10,9 +10,9 @@ Rectangle {
         {"key": "outgoing", "text": "صادر", "icon": "send"},
         {"key": "misc", "text": "متفرقة", "icon": "layers"}]
     signal picked(string key)
-    implicitHeight: 46
+    implicitHeight: 42
     implicitWidth: row.implicitWidth + 8
-    radius: 12
+    radius: 11
     color: Theme.sunken
     border.color: Theme.border
     Row {
@@ -24,17 +24,18 @@ Rectangle {
             Rectangle {
                 id: opt
                 readonly property bool on: seg.value === modelData.key
-                width: Math.max(104, lbl.implicitWidth + 52)
-                height: 38
-                radius: 9
-                color: on ? Theme.primary : (ma.containsMouse ? Theme.surface : "transparent")
+                width: Math.max(96, lbl.implicitWidth + 48)
+                height: 34
+                radius: 8
+                color: on ? Theme.surface : (ma.containsMouse ? Qt.rgba(1, 1, 1, Theme.dark ? 0.04 : 0.6) : "transparent")
+                border.color: on ? Theme.border : "transparent"
                 Behavior on color { ColorAnimation { duration: 140 } }
                 Row {
                     anchors.centerIn: parent
                     spacing: 7
                     Icon {
                         name: modelData.icon
-                        tint: opt.on ? Theme.onPrimary : Theme.muted
+                        tint: opt.on ? Theme.primary : Theme.muted
                         size: 16
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -42,7 +43,7 @@ Rectangle {
                         id: lbl
                         text: modelData.text
                         strong: opt.on
-                        color: opt.on ? Theme.onPrimary : Theme.textSoft
+                        color: opt.on ? Theme.primary : Theme.textSoft
                         anchors.verticalCenter: parent.verticalCenter
                     }
                 }

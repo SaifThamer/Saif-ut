@@ -7,12 +7,12 @@ ScrollView {
     property alias text: ta.text
     property alias placeholderText: ta.placeholderText
     property alias area: ta
-    implicitHeight: 92
+    implicitHeight: 84
     clip: true
     background: Rectangle {
-        radius: 11
+        radius: 10
         color: Theme.input
-        border.width: ta.activeFocus ? 2 : 1
+        border.width: 1
         border.color: ta.activeFocus ? Theme.focus : (sv.hovered ? Theme.borderStrong : Theme.inputBorder)
     }
     TextArea {
@@ -20,12 +20,12 @@ ScrollView {
         font.family: Theme.font
         font.pixelSize: 14
         color: Theme.text
-        placeholderTextColor: Theme.muted
+        placeholderTextColor: Theme.empty
         selectionColor: Theme.selection
         selectedTextColor: Theme.text
         selectByMouse: true
         wrapMode: TextEdit.Wrap
-        padding: 12
+        padding: 11
         background: null
     }
 }

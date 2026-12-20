@@ -7,14 +7,14 @@ ComboBox {
     font.family: Theme.font
     font.pixelSize: 14
     hoverEnabled: true
-    implicitHeight: 44
-    leftPadding: 14
+    implicitHeight: 40
+    leftPadding: 12
     rightPadding: 36
     delegate: ItemDelegate {
         id: d
         width: c.popup.width - 8
         x: 4
-        height: 38
+        height: 36
         highlighted: c.highlightedIndex === index
         contentItem: Text {
             text: c.textRole ? (Array.isArray(c.model) ? modelData[c.textRole] : model[c.textRole]) : modelData
@@ -45,9 +45,9 @@ ComboBox {
         elide: Text.ElideRight
     }
     background: Rectangle {
-        radius: 11
+        radius: 10
         color: Theme.input
-        border.width: c.activeFocus ? 2 : 1
+        border.width: 1
         border.color: c.activeFocus ? Theme.focus : (c.hovered ? Theme.borderStrong : Theme.inputBorder)
     }
     popup: Popup {
@@ -65,6 +65,8 @@ ComboBox {
             radius: 12
             color: Theme.surface
             border.color: Theme.border
+            Rectangle { z: -1; anchors.fill: parent; anchors.topMargin: 4; anchors.bottomMargin: -6
+                        radius: 14; color: Theme.shadow; opacity: Theme.dark ? 0.5 : 0.08 }
         }
     }
 }

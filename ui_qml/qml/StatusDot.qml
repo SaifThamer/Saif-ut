@@ -10,16 +10,16 @@ Rectangle {
         "bad": ["x", Theme.bad, Theme.badSoft], "inferred": ["info", Theme.info, Theme.infoSoft],
         "empty": ["minus", Theme.empty, Theme.sunken]})
     signal activated()
-    width: 30
-    height: 30
-    radius: 15
+    width: 26
+    height: 26
+    radius: 8
     color: look[kind][2]
     border.color: ma.containsMouse ? look[kind][1] : "transparent"
     Icon {
         anchors.centerIn: parent
         name: dot.look[dot.kind][0]
         tint: dot.look[dot.kind][1]
-        size: 16
+        size: 14
     }
     MouseArea {
         id: ma

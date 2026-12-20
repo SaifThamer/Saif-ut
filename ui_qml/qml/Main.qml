@@ -19,6 +19,13 @@ ApplicationWindow {
 
     property string page: "home"
     readonly property var pages: ["home", "reader", "add", "archive", "backup", "settings"]
+    readonly property var titles: ({
+        "home": ["الرئيسية", ""],
+        "reader": ["القراءة الذكية للكتب", "اختر الكتب أو مجلداً؛ يُفتح كل كتاب للمراجعة بحقول مملوءة تلقائياً"],
+        "add": ["إضافة كتاب يدوياً", "أدخل بيانات الكتاب وأرفق ملفه إن وُجد"],
+        "archive": ["الأرشيف والبحث", "ابحث في الكتب المحفوظة واعرضها واطبعها وشاركها"],
+        "backup": ["النسخ الاحتياطي", "احفظ نسخة من قاعدة بيانات الأرشيف أو استعدها في أي وقت"],
+        "settings": ["الإعدادات", "محرك القراءة والجهات والمظهر"]})
 
     function go(key) {
         if (key === "add" && page !== "add" && Editor.editingId < 0) addPage.reset()
@@ -48,20 +55,89 @@ ApplicationWindow {
             id: sidebar
             Layout.fillHeight: true
             current: win.page
+            pending: Reader.counts.pending || 0
             onNavigate: (key) => win.go(key)
         }
-        Item {
-            id: content
+        ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            HomePage { id: homePage; anchors.fill: parent; active: win.page === "home"
-                       onNavigate: (key) => win.go(key) }
-            ReaderPage { id: readerPage; anchors.fill: parent; active: win.page === "reader" }
-            AddPage { id: addPage; anchors.fill: parent; active: win.page === "add"
-                      onDone: win.go("archive") }
-            ArchivePage { id: archivePage; anchors.fill: parent; active: win.page === "archive" }
-            BackupPage { anchors.fill: parent; active: win.page === "backup" }
-            SettingsPage { anchors.fill: parent; active: win.page === "settings" }
+            spacing: 0
+
+            // ---- الشريط العلوي: عنوان الصفحة + بحث سريع في الأرشيف
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 76
+                color: Theme.bg
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 32
+                    anchors.rightMargin: 32
+                    spacing: 16
+                    ColumnLayout {
+                        spacing: -6
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.fillHeight: false
+                        Txt { objectName: "pageTitle"; size: 20; strong: true; Layout.fillWidth: true
+                              text: win.page === "home" ? (Dashboard.stats.greeting || "مرحباً") : win.titles[win.page][0] }
+                        Txt { soft: true; size: 12.5; Layout.fillWidth: true
+                              text: win.page === "home" ? ("اليوم " + (Dashboard.stats.today || "")) : win.titles[win.page][1] }
+                    }
+                    Rectangle {                    // بحث سريع ← الأرشيف
+                        visible: win.page !== "archive"
+                        Layout.preferredWidth: 300
+                        height: 38
+                        radius: 10
+                        color: Theme.surface
+                        border.color: qs.activeFocus ? Theme.focus : Theme.border
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 12
+                            spacing: 8
+                            Icon { name: "search"; tint: Theme.muted; size: 16 }
+                            TextInput {
+                                id: qs
+                                objectName: "quickSearch"
+                                Layout.fillWidth: true
+                                color: Theme.text
+                                font.family: Theme.font
+                                font.pixelSize: 14
+                                selectByMouse: true
+                                clip: true
+                                verticalAlignment: TextInput.AlignVCenter
+                                onAccepted: {
+                                    const q = text; text = ""
+                                    win.go("archive"); archivePage.searchFor(q)
+                                }
+                                Txt { anchors.fill: parent; verticalAlignment: Text.AlignVCenter
+                                      visible: qs.text === "" && !qs.activeFocus
+                                      text: "ابحث في الأرشيف…"; color: Theme.empty; size: 13.5 }
+                            }
+                            Rectangle {
+                                width: kb.implicitWidth + 10; height: 20; radius: 5
+                                color: Theme.sunken
+                                Txt { id: kb; anchors.centerIn: parent; text: "Ctrl+F"; size: 10.5; soft: true }
+                            }
+                        }
+                    }
+                }
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.border }
+            }
+
+            Item {
+                id: content
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                HomePage { id: homePage; anchors.fill: parent; active: win.page === "home"
+                           onNavigate: (key) => win.go(key) }
+                ReaderPage { id: readerPage; anchors.fill: parent; active: win.page === "reader" }
+                AddPage { id: addPage; anchors.fill: parent; active: win.page === "add"
+                          onDone: win.go("archive") }
+                ArchivePage { id: archivePage; anchors.fill: parent; active: win.page === "archive" }
+                BackupPage { anchors.fill: parent; active: win.page === "backup" }
+                SettingsPage { anchors.fill: parent; active: win.page === "settings" }
+            }
         }
     }
 

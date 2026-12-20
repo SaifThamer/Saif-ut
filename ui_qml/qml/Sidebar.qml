@@ -1,141 +1,142 @@
 import QtQuick
 import QtQuick.Layouts
 
-// الشريط الجانبي: الهوية + التنقل + حالة الخصوصية + الوضع الفاتح/الداكن
+// الشريط الجانبي: هوية مختصرة + زر قراءة رئيسي + تنقل مجمّع + الوضع الفاتح/الداكن
 Rectangle {
     id: side
     property string current: "home"
+    property int pending: 0
     signal navigate(string key)
-    readonly property var items: [
+    readonly property var mainItems: [
         {"key": "home", "text": "الرئيسية", "icon": "home"},
-        {"key": "reader", "text": "القراءة الذكية للكتب", "icon": "scan"},
-        {"key": "add", "text": "إضافة كتاب يدوياً", "icon": "add"},
+        {"key": "reader", "text": "القراءة الذكية", "icon": "scan"},
         {"key": "archive", "text": "الأرشيف والبحث", "icon": "archive"},
+        {"key": "add", "text": "إضافة كتاب يدوياً", "icon": "add"}]
+    readonly property var sysItems: [
         {"key": "backup", "text": "النسخ الاحتياطي", "icon": "backup"},
         {"key": "settings", "text": "الإعدادات", "icon": "settings"}]
-    implicitWidth: 268
-    clip: true
-    gradient: Gradient {
-        GradientStop { position: 0; color: Theme.sidebar2 }
-        GradientStop { position: 1; color: Theme.sidebar }
+    implicitWidth: 248
+    color: Theme.sidebar
+
+    Rectangle {                                   // فاصل رفيع مع المحتوى
+        width: 1; color: Theme.border
+        anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.left: parent.left
     }
 
-    // زخرفة هادئة
-    Rectangle { width: 220; height: 220; radius: 110; x: -110; y: -80; color: Theme.goldBright; opacity: 0.06 }
-    Rectangle { width: 160; height: 160; radius: 80; x: side.width - 70; y: side.height - 210
-                color: "#FFFFFF"; opacity: 0.03 }
+    component NavItem: Rectangle {
+        id: nav
+        property var item: ({})
+        objectName: "nav_" + item.key
+        readonly property bool on: side.current === item.key
+        Layout.fillWidth: true
+        height: 40
+        radius: 10
+        color: on ? Theme.primarySoft : (ma.containsMouse ? Theme.sidebarHover : "transparent")
+        Behavior on color { ColorAnimation { duration: 120 } }
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 12
+            anchors.rightMargin: 12
+            spacing: 11
+            Icon { name: nav.item.icon; size: 18; tint: nav.on ? Theme.primary : Theme.muted }
+            Txt { text: nav.item.text; Layout.fillWidth: true; size: 14; strong: nav.on
+                  color: nav.on ? Theme.primary : Theme.textSoft }
+            Rectangle {
+                visible: nav.item.key === "reader" && side.pending > 0
+                implicitWidth: Math.max(20, cnt.implicitWidth + 10); height: 20; radius: 10
+                color: Theme.primary
+                Txt { id: cnt; anchors.centerIn: parent; text: String(side.pending); size: 11; strong: true
+                      color: Theme.onPrimary }
+            }
+        }
+        MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor; onClicked: side.navigate(nav.item.key) }
+    }
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 18
-        anchors.topMargin: 26
-        spacing: 6
+        anchors.margins: 16
+        anchors.topMargin: 20
+        spacing: 4
 
-        RowLayout {
-            spacing: 12
-            Layout.bottomMargin: 22
+        RowLayout {                               // الهوية
+            spacing: 10
+            Layout.bottomMargin: 18
+            Layout.leftMargin: 4
             Rectangle {
-                width: 46; height: 46; radius: 13
-                gradient: Gradient {
-                    GradientStop { position: 0; color: Theme.goldBright }
-                    GradientStop { position: 1; color: Theme.gold }
-                }
-                Icon { anchors.centerIn: parent; name: "logo"; tint: "#0C1A31"; size: 26 }
+                width: 36; height: 36; radius: 10
+                color: Theme.primary
+                Icon { anchors.centerIn: parent; name: "logo"; tint: Theme.onPrimary; size: 20 }
             }
             ColumnLayout {
-                spacing: 1
-                Txt { text: "الأرشيف الرسمي"; color: "#FFFFFF"; size: 18; strong: true }
-                Txt { text: "قراءة وأرشفة الكتب الرسمية"; color: Theme.sidebarText; size: 12 }
+                spacing: 0
+                Txt { text: "الأرشيف الرسمي"; size: 15.5; strong: true }
+                Txt { text: "قراءة وأرشفة الكتب"; soft: true; size: 11.5 }
             }
         }
 
-        Txt { text: "القائمة"; color: Theme.sidebarText; size: 11.5; opacity: 0.7; Layout.leftMargin: 6
-              Layout.bottomMargin: 2 }
-
-        Repeater {
-            model: side.items
-            Rectangle {
-                id: nav
-                objectName: "nav_" + modelData.key
-                readonly property bool on: side.current === modelData.key
-                Layout.fillWidth: true
-                height: 46
-                radius: 12
-                color: on ? Qt.rgba(1, 1, 1, 0.10) : (ma.containsMouse ? Qt.rgba(1, 1, 1, 0.05) : "transparent")
-                Behavior on color { ColorAnimation { duration: 140 } }
-                Rectangle {                      // مؤشر ذهبي للصفحة الحالية
-                    width: 4; height: nav.on ? 24 : 0; radius: 2
-                    color: Theme.sidebarActive
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.right: parent.right
-                    anchors.rightMargin: -2
-                    Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-                    LayoutMirroring.enabled: false
-                }
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 14
-                    anchors.rightMargin: 14
-                    spacing: 12
-                    Icon { name: modelData.icon; size: 20
-                           tint: nav.on ? Theme.sidebarActive : (ma.containsMouse ? "#FFFFFF" : Theme.sidebarText) }
-                    Txt { text: modelData.text; Layout.fillWidth: true; size: 14.5; strong: nav.on
-                          color: nav.on ? "#FFFFFF" : (ma.containsMouse ? "#FFFFFF" : Theme.sidebarText) }
-                }
-                MouseArea {
-                    id: ma
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: side.navigate(modelData.key)
-                }
-            }
+        Btn {                                     // الإجراء الرئيسي
+            Layout.fillWidth: true
+            Layout.bottomMargin: 14
+            kind: "primary"
+            text: "قراءة كتب جديدة"
+            iconName: "scan"
+            onClicked: { side.navigate("reader"); Reader.chooseFiles() }
         }
+
+        Repeater { model: side.mainItems; NavItem { item: modelData } }
+
+        Txt { text: "النظام"; soft: true; size: 11.5; strong: true
+              Layout.topMargin: 18; Layout.bottomMargin: 4; Layout.leftMargin: 12 }
+        Repeater { model: side.sysItems; NavItem { item: modelData } }
 
         Item { Layout.fillHeight: true }
 
-        Rectangle {                              // شارة الخصوصية
+        Rectangle {                               // شارة الخصوصية
             Layout.fillWidth: true
-            implicitHeight: priv.implicitHeight + 24
-            radius: 14
-            color: Qt.rgba(1, 1, 1, 0.05)
-            border.color: Qt.rgba(1, 1, 1, 0.08)
+            implicitHeight: priv.implicitHeight + 20
+            radius: 10
+            color: Theme.okSoft
             RowLayout {
                 id: priv
                 anchors.fill: parent
-                anchors.margins: 12
-                spacing: 10
-                Icon { name: "shield"; tint: Theme.sidebarActive; size: 22; Layout.alignment: Qt.AlignTop }
+                anchors.margins: 10
+                spacing: 8
+                Icon { name: "shield"; tint: Theme.ok; size: 17 }
                 ColumnLayout {
-                    spacing: 2
+                    spacing: 0
                     Layout.fillWidth: true
-                    Txt { text: "يعمل دون إنترنت"; color: "#FFFFFF"; strong: true; size: 13 }
-                    Txt { text: "لا تُرسل الكتب أو النصوص إلى أي جهة خارجية"; color: Theme.sidebarText
-                          size: 11.5; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true }
+                    Txt { text: "يعمل دون إنترنت"; color: Theme.ok; strong: true; size: 12.5 }
+                    Txt { text: "لا يُرسل شيء خارج الجهاز"; color: Theme.ok; opacity: 0.85; size: 11
+                          Layout.fillWidth: true }
                 }
             }
         }
 
-        Rectangle {                              // الوضع الفاتح / الداكن
-            objectName: "themeToggle"
+        RowLayout {
             Layout.fillWidth: true
-            Layout.topMargin: 6
-            height: 44
-            radius: 12
-            color: tm.containsMouse ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(1, 1, 1, 0.05)
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 14
-                anchors.rightMargin: 14
-                spacing: 10
-                Icon { name: Theme.dark ? "sun" : "moon"; tint: Theme.sidebarText; size: 19 }
-                Txt { text: Theme.dark ? "الوضع الفاتح" : "الوضع الداكن"; color: "#FFFFFF"; size: 13.5
-                      Layout.fillWidth: true }
+            Layout.topMargin: 8
+            spacing: 6
+            Rectangle {                           // الوضع الفاتح / الداكن
+                objectName: "themeToggle"
+                Layout.fillWidth: true
+                height: 36
+                radius: 10
+                color: tm.containsMouse ? Theme.sidebarHover : "transparent"
+                border.color: Theme.border
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    spacing: 8
+                    Icon { name: Theme.dark ? "sun" : "moon"; tint: Theme.muted; size: 16 }
+                    Txt { text: Theme.dark ? "الوضع الفاتح" : "الوضع الداكن"; size: 12.5; soft: true
+                          Layout.fillWidth: true }
+                }
+                MouseArea { id: tm; anchors.fill: parent; hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor; onClicked: App.toggleTheme() }
             }
-            MouseArea { id: tm; anchors.fill: parent; hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor; onClicked: App.toggleTheme() }
+            Txt { text: "v" + App.version; soft: true; size: 11 }
         }
-        Txt { text: "الإصدار " + App.version; color: Theme.sidebarText; size: 11; opacity: 0.7
-              Layout.alignment: Qt.AlignHCenter; Layout.topMargin: 6 }
     }
 }

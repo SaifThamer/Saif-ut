@@ -38,18 +38,25 @@ Window {
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 22
-            spacing: 16
+            spacing: 0
 
             // ---- الرأس وشريط الأوامر
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 76
+                color: Theme.surface
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.border }
             RowLayout {
-                spacing: 14
-                Rectangle { width: 46; height: 46; radius: 13; color: Theme.primarySoft
-                            Icon { anchors.centerIn: parent; name: "eye"; tint: Theme.primary; size: 22 } }
+                anchors.fill: parent
+                anchors.leftMargin: 22
+                anchors.rightMargin: 22
+                spacing: 10
+                Rectangle { width: 40; height: 40; radius: 11; color: Theme.primarySoft
+                            Icon { anchors.centerIn: parent; name: "eye"; tint: Theme.primary; size: 19 } }
                 ColumnLayout {
-                    spacing: 3
+                    spacing: 4
                     Layout.fillWidth: true
-                    Txt { text: (v.row && v.row.subject) || "كتاب دون عنوان"; size: 19; strong: true; Layout.fillWidth: true }
+                    Txt { text: (v.row && v.row.subject) || "كتاب دون عنوان"; size: 16; strong: true; Layout.fillWidth: true }
                     Row {
                         spacing: 8
                         Pill { text: v.row ? v.row.directionText : ""; visible: !!(v.row && v.row.directionText)
@@ -62,12 +69,12 @@ Window {
                 }
                 Btn { objectName: "viewerPrint"; kind: "primary"; text: "طباعة"; iconName: "printer"
                       onClicked: Archive.printLetter(vw.letterId) }
-                Btn { objectName: "viewerDownload"; text: "تنزيل نسخة"; iconName: "download"
+                Btn { objectName: "viewerDownload"; text: "تنزيل"; iconName: "download"
                       onClicked: Archive.downloadLetter(vw.letterId) }
                 Btn {
                     id: shareBtn
                     objectName: "viewerShare"
-                    kind: "gold"
+                    kind: "secondary"
                     text: "مشاركة"
                     iconName: "share"
                     onClicked: shareMenu.opened ? shareMenu.close() : shareMenu.open()
@@ -78,7 +85,7 @@ Window {
                         width: 330
                         padding: 8
                         background: Rectangle { radius: 14; color: Theme.surface; border.color: Theme.border
-                            Rectangle { z: -1; anchors.fill: parent; anchors.topMargin: 6; radius: 14; color: Theme.shadow; opacity: 0.5 } }
+                            Rectangle { z: -1; anchors.fill: parent; anchors.topMargin: 6; radius: 14; color: Theme.shadow; opacity: Theme.dark ? 0.5 : 0.08 } }
                         contentItem: ColumnLayout {
                             spacing: 4
                             LayoutMirroring.enabled: true
@@ -124,10 +131,12 @@ Window {
                     }
                 }
             }
+            }
 
             RowLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                Layout.margins: 20
                 spacing: 18
 
                 // ---- البيانات

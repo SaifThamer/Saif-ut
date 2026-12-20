@@ -8,23 +8,18 @@ PageBase {
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 32
-        anchors.topMargin: 26
-        spacing: 22
-        PageHeader {
-            Layout.fillWidth: true
-            title: "النسخ الاحتياطي والاستعادة"
-            subtitle: "احتفظ بنسخة احتياطية من الأرشيف بشكل دوري، ويمكنك استعادتها في أي وقت."
-        }
+        anchors.topMargin: 24
+        spacing: 20
         RowLayout {
             Layout.fillWidth: true
             spacing: 18
             Card {
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignTop
-                pad: 26
-                Rectangle { width: 56; height: 56; radius: 16; color: Theme.primarySoft
-                            Icon { anchors.centerIn: parent; name: "download"; tint: Theme.primary; size: 26 } }
-                Txt { text: "إنشاء نسخة احتياطية"; size: 18; strong: true }
+                pad: 24
+                Rectangle { width: 44; height: 44; radius: 12; color: Theme.primarySoft
+                            Icon { anchors.centerIn: parent; name: "download"; tint: Theme.primary; size: 21 } }
+                Txt { text: "إنشاء نسخة احتياطية"; size: 16; strong: true }
                 Txt { text: "تُنسخ قاعدة بيانات الأرشيف كاملةً إلى ملف تختار مكانه (يُفضّل قرص خارجي)."
                       soft: true; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true }
                 RowLayout {
@@ -38,10 +33,12 @@ PageBase {
             Card {
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignTop
-                pad: 26
-                Rectangle { width: 56; height: 56; radius: 16; color: Theme.badSoft
-                            Icon { anchors.centerIn: parent; name: "restore"; tint: Theme.bad; size: 26 } }
-                Txt { text: "استعادة من نسخة احتياطية"; size: 18; strong: true }
+                pad: 24
+                Rectangle { width: 44; height: 44; radius: 12; color: Theme.badSoft
+                            Icon { anchors.centerIn: parent; name: "restore"; tint: Theme.bad; size: 21 } }
+                Txt { text: "استعادة من نسخة احتياطية"; size: 16; strong: true }
+                Txt { text: "استبدل الأرشيف الحالي بنسخة محفوظة سابقاً."
+                      soft: true; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true }
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: w.implicitHeight + 20
@@ -51,7 +48,7 @@ PageBase {
                           wrapMode: Text.Wrap; elide: Text.ElideNone
                           text: "الاستعادة تستبدل كامل بيانات الأرشيف الحالية بالبيانات الموجودة في الملف المختار." }
                 }
-                Btn { kind: "danger"; text: "استعادة من ملف…"; iconName: "restore"
+                Btn { kind: "secondary"; text: "استعادة من ملف…"; iconName: "restore"
                       onClicked: { var p = Backup.chooseRestoreFile(); if (p) { bp.restorePath = p; confirm.open() } } }
             }
         }

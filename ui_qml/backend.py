@@ -25,30 +25,31 @@ from ui_qml import logic
 FILE_FILTER = "مستندات (*.pdf *.jpg *.jpeg *.png *.tif *.tiff)"
 
 # ---------------------------------------------------------------------------- الألوان
+# هوية «نهر»: أزرق مائي هادئ على خلفية محايدة، حدود رفيعة وظلال خفيفة جداً
 LIGHT = {
-    "bg": "#F3F5F9", "surface": "#FFFFFF", "surfaceAlt": "#F8FAFC", "sunken": "#EDF1F7",
-    "border": "#E2E8F0", "borderStrong": "#CBD4E1", "text": "#0F1B2D", "textSoft": "#34445C",
-    "muted": "#6A7990", "primary": "#1B3E6F", "primaryHover": "#14325C", "primarySoft": "#E6EEF8",
-    "onPrimary": "#FFFFFF", "gold": "#B8892B", "goldBright": "#D4A944", "goldSoft": "#F7EFDC",
-    "sidebar": "#0C1A31", "sidebar2": "#15294D", "sidebarText": "#A9B7CF", "sidebarHover": "#1A2F55",
-    "sidebarActive": "#D4A944", "sidebarActiveText": "#0C1A31",
-    "ok": "#1E7A4C", "okSoft": "#E2F3E9", "warn": "#B06600", "warnSoft": "#FDF0DA",
-    "bad": "#B3312A", "badSoft": "#FBE6E4", "info": "#2462A6", "infoSoft": "#E3EDF9",
-    "empty": "#8A94A6", "shadow": "#0F1B2D", "input": "#FFFFFF", "inputBorder": "#D5DCE7",
-    "focus": "#1B3E6F", "selection": "#DCE7F5", "rowAlt": "#FAFBFD", "rowHover": "#F0F4FA",
-    "scrim": "#0C1A31",
+    "bg": "#F5F7FA", "surface": "#FFFFFF", "surfaceAlt": "#FAFBFC", "sunken": "#F0F3F7",
+    "border": "#E4E8EE", "borderStrong": "#CED5DF", "text": "#101828", "textSoft": "#344054",
+    "muted": "#667085", "primary": "#0B6E99", "primaryHover": "#095B80", "primarySoft": "#E8F3F8",
+    "onPrimary": "#FFFFFF", "gold": "#B7791F", "goldBright": "#D69E2E", "goldSoft": "#FDF5E6",
+    "sidebar": "#FFFFFF", "sidebar2": "#FFFFFF", "sidebarText": "#475467", "sidebarHover": "#F2F5F8",
+    "sidebarActive": "#0B6E99", "sidebarActiveText": "#FFFFFF",
+    "ok": "#087443", "okSoft": "#E6F6EE", "warn": "#B54708", "warnSoft": "#FEF4E6",
+    "bad": "#C0362C", "badSoft": "#FDECEA", "info": "#1D63B8", "infoSoft": "#EAF2FC",
+    "empty": "#98A2B3", "shadow": "#101828", "input": "#FFFFFF", "inputBorder": "#D7DDE5",
+    "focus": "#0B6E99", "selection": "#D5EAF3", "rowAlt": "#FBFCFD", "rowHover": "#F3F7FA",
+    "scrim": "#101828",
 }
 DARK = {
-    "bg": "#0A111E", "surface": "#111A2B", "surfaceAlt": "#152032", "sunken": "#0E1726",
-    "border": "#212F48", "borderStrong": "#2E3E5C", "text": "#E7ECF5", "textSoft": "#C2CCDC",
-    "muted": "#8C99B1", "primary": "#5E92DA", "primaryHover": "#74A3E4", "primarySoft": "#1A2A46",
-    "onPrimary": "#08101C", "gold": "#D9B25A", "goldBright": "#E8C46E", "goldSoft": "#2D2716",
-    "sidebar": "#060C17", "sidebar2": "#0E1A31", "sidebarText": "#9AA9C3", "sidebarHover": "#14223D",
-    "sidebarActive": "#D9B25A", "sidebarActiveText": "#08101C",
-    "ok": "#4CC287", "okSoft": "#12301F", "warn": "#F0A848", "warnSoft": "#33260F",
+    "bg": "#0E1319", "surface": "#151C24", "surfaceAlt": "#19212B", "sunken": "#10161D",
+    "border": "#25303C", "borderStrong": "#344252", "text": "#E7EDF3", "textSoft": "#C3CDD8",
+    "muted": "#8C99A8", "primary": "#3FA7D6", "primaryHover": "#5DB8E0", "primarySoft": "#13303F",
+    "onPrimary": "#06121A", "gold": "#E3A63F", "goldBright": "#F0BA5A", "goldSoft": "#2E2412",
+    "sidebar": "#121920", "sidebar2": "#121920", "sidebarText": "#A7B3C1", "sidebarHover": "#1A232D",
+    "sidebarActive": "#3FA7D6", "sidebarActiveText": "#06121A",
+    "ok": "#3DBE7F", "okSoft": "#10301F", "warn": "#F0A24A", "warnSoft": "#33240F",
     "bad": "#F07167", "badSoft": "#3A1715", "info": "#6AA9F2", "infoSoft": "#13263F",
-    "empty": "#77839A", "shadow": "#000000", "input": "#0E1726", "inputBorder": "#2A3A57",
-    "focus": "#74A3E4", "selection": "#22406B", "rowAlt": "#101929", "rowHover": "#17233A",
+    "empty": "#6E7B8B", "shadow": "#000000", "input": "#10161D", "inputBorder": "#2C3846",
+    "focus": "#5DB8E0", "selection": "#1E4357", "rowAlt": "#161D26", "rowHover": "#1B2530",
     "scrim": "#000000",
 }
 PALETTES = {"light": LIGHT, "dark": DARK}

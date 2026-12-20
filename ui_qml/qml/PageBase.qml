@@ -9,7 +9,7 @@ Item {
     transform: Translate { id: shift }
     ParallelAnimation {
         id: enter
-        NumberAnimation { target: pb; property: "opacity"; from: 0; to: 1; duration: 220; easing.type: Easing.OutCubic }
-        NumberAnimation { target: shift; property: "y"; from: 14; to: 0; duration: 260; easing.type: Easing.OutCubic }
+        NumberAnimation { target: pb; property: "opacity"; from: 0; to: 1; duration: 200; easing.type: Easing.OutCubic }
+        NumberAnimation { target: shift; property: "y"; from: 8; to: 0; duration: 240; easing.type: Easing.OutCubic }
     }
 }
