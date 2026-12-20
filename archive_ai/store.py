@@ -369,6 +369,9 @@ def save_reviewed(db_path, source_path, record: ReviewedRecord, doc, review=None
                          s.page_no if s else None, s.line_no if s else None,
                          s.line_text[:500] if s else None, s.match if s else None,
                          s.ocr_confidence if s else None, json.dumps(fr.flags), model, now))
+            for pg in getattr(doc, "pages", None) or []:
+                if getattr(pg, "rotation", 0):
+                    _insert_rotation(conn, letter_id, pg.page_no, pg.rotation, now)
             if has_fts(db_path):
                 conn.execute("INSERT INTO letters_fts (rowid, content) VALUES (?, ?)",
                              (letter_id, _fts_content(record, doc)))
@@ -436,6 +439,49 @@ def save_manual(db_path, record: ReviewedRecord, letter_id=None, user_confirmed=
             conn.execute("ROLLBACK")
             raise
     return letter_id
+
+
+ROTATION_FIELD = "page_rotation"
+
+
+def _insert_rotation(conn, letter_id, page_no, deg, now=None):
+    conn.execute("INSERT INTO extraction_fields (letter_id, field, extracted_value, final_value,"
+                 " method, page_no, created_at) VALUES (?,?,?,?,?,?,?)",
+                 (letter_id, ROTATION_FIELD, str(int(deg)), str(int(deg)), "rotation",
+                  int(page_no), now or _now()))
+
+
+def page_rotations(db_path, letter_id):
+    """تدوير صفحات كتاب محفوظ {رقم الصفحة: 90|180|270} (صفوف في extraction_fields، دون تغيير البنية)."""
+    try:
+        with closing(sqlite3.connect(db_path)) as c:
+            rows = c.execute("SELECT page_no, final_value FROM extraction_fields WHERE letter_id=? "
+                             "AND field=? ORDER BY id", (letter_id, ROTATION_FIELD)).fetchall()
+    except sqlite3.Error:
+        return {}
+    out = {}
+    for page, val in rows:
+        try:
+            deg = int(val) % 360
+        except (TypeError, ValueError):
+            continue
+        if page and deg in (90, 180, 270):
+            out[int(page)] = deg
+        elif page:
+            out.pop(int(page), None)
+    return out
+
+
+def set_page_rotation(db_path, letter_id, page_no, deg):
+    """يحفظ تدوير صفحة لكتاب مؤرشف (لا يمس الملف الأصلي). يرجع الزاوية المحفوظة."""
+    deg = int(deg) % 360
+    with closing(_connect(db_path)) as conn:
+        conn.execute("DELETE FROM extraction_fields WHERE letter_id=? AND field=? AND page_no=?",
+                     (letter_id, ROTATION_FIELD, int(page_no)))
+        if deg:
+            _insert_rotation(conn, letter_id, page_no, deg)
+        conn.commit()
+    return deg
 
 
 def delete_letter(db_path, letter_id):

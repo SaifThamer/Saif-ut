@@ -52,6 +52,34 @@
           "license": "Apache-2.0"
         }
       ]
+    },
+    "numeral_reader": {
+      "_note": "يعيد قراءة الأرقام الهندية التي يشوّهها Tesseract في الكتب الممسوحة (archive_ai/numfix.py). الملفات محفوظة في المستودع (models/ocr) وتُرفق مع البرنامج؛ تعمل عبر OpenCV dnn دون أي اتصال.",
+      "status": "مفعّل افتراضياً",
+      "source_model": "arabic_PP-OCRv5_mobile_rec",
+      "source": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/arabic_PP-OCRv5_mobile_rec_infer.tar",
+      "sha256_tar": "a25c1f96cd0cda485b942851b5afb4a95bc4041a56c295bb4439190d53ee0a14",
+      "license": "Apache-2.0",
+      "conversion": "paddle2onnx 2.0.1 (paddlepaddle 3.3.1, Python 3.12): paddle2onnx --model_dir <tar> --model_filename inference.json --params_filename inference.pdiparams --save_file arabic_rec.onnx --opset_version 14",
+      "files": [
+        {
+          "file": "models/ocr/arabic_rec.onnx",
+          "sha256": "3183bd98ebb8fca65479180412c5fe39b16c3e1e8e0ce0a08e575349c07c6cd5",
+          "size_bytes": 7981412
+        },
+        {
+          "file": "models/ocr/arabic_dict.txt",
+          "sha256": "7f92f7dbb9b75a4787a83bfb4f6d14a8ab515525130c9d40a9036f61cf6999e9",
+          "note": "PostProcess.character_dict من inference.yml (747 محرفاً)"
+        }
+      ],
+      "runtime": "opencv-python (cv2.dnn.readNetFromONNX)",
+      "measured": {
+        "samples": "12 عينة اصطناعية (tools/eval_fields.py)",
+        "fields_correct_before": 83,
+        "fields_correct_after": 92,
+        "fields_total": 108
+      }
     }
   },
   "windows_runtime": {

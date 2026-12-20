@@ -112,8 +112,9 @@ class PagePreview(QWidget):
         self.scroll.setWidget(self.image)
         lay.addWidget(self.scroll, 1)
 
-    def load(self, path, page_count, frames):
+    def load(self, path, page_count, frames, rotations=None):
         self.path, self.page_count, self.frames = path, max(page_count, 1), frames
+        self.rotations = dict(rotations or {})     # صفحات عُدّلت قبل قراءتها (archive_ai/orient.py)
         self._cache.clear()
         self.highlight = None
         self.page_spin.blockSignals(True)
@@ -164,6 +165,10 @@ class PagePreview(QWidget):
                     pm = QPixmap.fromImage(img.copy())
         except Exception as e:
             self.image.setText(f"تعذر عرض الصفحة: {e}")
+        deg = getattr(self, "rotations", {}).get(page_no, 0)
+        if pm is not None and deg:
+            from PySide6.QtGui import QTransform
+            pm = pm.transformed(QTransform().rotate(deg))
         self._cache[page_no] = pm
         return pm
 
@@ -789,7 +794,8 @@ class SmartReaderPage(QWidget):
 
         self.text_view.setPlainText(doc.text)
         frames = {p.page_no: p.frame_size for p in doc.pages}
-        self.preview.load(res.path, doc.page_count, frames)
+        self.preview.load(res.path, doc.page_count, frames,
+                          {p.page_no: p.rotation for p in doc.pages if p.rotation})
         self._fill_details()
         methods = sorted({METHOD_LABELS.get(p.method, p.method) for p in doc.pages})
         conf = f"، ثقة OCR {rv.ocr_confidence:.0%}" if rv.ocr_confidence is not None else ""

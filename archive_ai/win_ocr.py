@@ -122,6 +122,6 @@ class WindowsOcrEngine(OCREngine):
             ordered = order_words(words)
             bbox = (min(x.x0 for x in words), min(x.y0 for x in words),
                     max(x.x1 for x in words), max(x.y1 for x in words))
-            lines.append(OCRLineResult(" ".join(x.text for x in ordered), None, bbox))
+            lines.append(OCRLineResult(" ".join(x.text for x in ordered), None, bbox, ordered))
         lines.sort(key=lambda l: (round(l.bbox[1] / 12), -l.bbox[2]))
         return OCRPageResult(lines=lines, mean_conf=None)

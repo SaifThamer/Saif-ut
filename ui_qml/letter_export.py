@@ -71,8 +71,9 @@ def print_details(printer, row, family=""):
     _document(row, family).print_(printer)
 
 
-def print_file(printer, path, dpi=200):
-    """يطبع كل صفحات الملف الأصلي، كل صفحة مكبّرة لتملأ الورقة مع الحفاظ على نسبتها."""
+def print_file(printer, path, dpi=200, rotations=None):
+    """يطبع كل صفحات الملف الأصلي (معتدلة بحسب التدوير المحفوظ)، كل صفحة مكبّرة لتملأ الورقة."""
+    rotations = rotations or {}
     from ui_qml.providers import page_image
     n = page_count(path)
     painter = QPainter()
@@ -82,7 +83,7 @@ def print_file(printer, path, dpi=200):
         for i in range(1, n + 1):
             if i > 1:
                 printer.newPage()
-            img = page_image(path, i, dpi=dpi)
+            img = page_image(path, i, dpi=dpi, rotation=rotations.get(i, 0))
             area = QRectF(painter.viewport())
             scale = min(area.width() / img.width(), area.height() / img.height())
             w, h = img.width() * scale, img.height() * scale
@@ -112,6 +113,42 @@ def save_copy(src, out_path):
     if os.path.abspath(src) == os.path.abspath(out_path):
         return out_path
     shutil.copy2(src, out_path)
+    return out_path
+
+
+def rotated_copy(src, out_path, rotations):
+    """
+    نسخة معتدلة من الكتاب لمن يُرسَل إليه. PDF: يُضبط تدوير الصفحات فقط (لا إعادة ترميز ولا فقدان).
+    الصور: تُدار الصورة نفسها. دون تدوير محفوظ ⇒ نسخة مطابقة للأصل.
+    """
+    rotations = {int(k): int(v) % 360 for k, v in (rotations or {}).items() if int(v) % 360}
+    if not rotations:
+        return save_copy(src, out_path)
+    if src.lower().endswith(".pdf"):
+        import pymupdf
+        with pymupdf.open(src) as d:
+            for no, deg in rotations.items():
+                if 1 <= no <= d.page_count:
+                    pg = d[no - 1]
+                    pg.set_rotation((pg.rotation + deg) % 360)
+            d.save(out_path, garbage=0, deflate=False)
+        return out_path
+    from PIL import Image
+    trans = {90: Image.Transpose.ROTATE_270, 180: Image.Transpose.ROTATE_180,
+             270: Image.Transpose.ROTATE_90}        # PIL يدير عكس عقارب الساعة
+    with Image.open(src) as im:
+        frames = []
+        for i in range(getattr(im, "n_frames", 1)):
+            im.seek(i)
+            fr = im.copy()
+            deg = rotations.get(i + 1, 0)
+            frames.append(fr.transpose(trans[deg]) if deg else fr)
+        fmt = im.format or None
+    kw = {"quality": 95} if (fmt or "").upper() == "JPEG" else {}
+    if len(frames) > 1:
+        frames[0].save(out_path, format=fmt, save_all=True, append_images=frames[1:], **kw)
+    else:
+        frames[0].save(out_path, format=fmt, **kw)
     return out_path
 
 

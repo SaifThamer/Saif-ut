@@ -159,6 +159,15 @@ Window {
                                 Txt { text: "صفحة " + rw.pageNo + " من " + Reader.pageCount; soft: true }
                                 IconBtn { iconName: "chevron_left"; tip: "الصفحة التالية"; enabled: rw.pageNo < Reader.pageCount
                                           onClicked: rw.pageNo++ }
+                                Rectangle { width: 1; height: 22; color: Theme.border }
+                                IconBtn { objectName: "rotateCcw"; iconName: "rotate_ccw"; enabled: !Reader.busy
+                                          tip: "تدوير الصفحة عكس عقارب الساعة وإعادة القراءة"
+                                          onClicked: Reader.rotatePage(rw.pageNo, -90) }
+                                IconBtn { objectName: "rotateCw"; iconName: "rotate_cw"; enabled: !Reader.busy
+                                          tip: "تدوير الصفحة مع عقارب الساعة وإعادة القراءة"
+                                          onClicked: Reader.rotatePage(rw.pageNo, 90) }
+                                Txt { visible: Reader.busy; text: Reader.progressText || "جارٍ إعادة القراءة…"
+                                      color: Theme.gold; size: 12 }
                                 Item { Layout.fillWidth: true }
                                 Txt { text: "اضغط مؤشر الحقل لتظليل سطره"; soft: true; size: 12 }
                             }

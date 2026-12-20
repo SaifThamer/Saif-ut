@@ -14,7 +14,7 @@ import re
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import Callable, Iterator, Optional
+from typing import Callable, Dict, Iterator, Optional
 
 import numpy as np
 import pymupdf
@@ -41,6 +41,10 @@ class ReaderOptions:
     render_dpi: int = 300
     header_pass: bool = True         # قراءة إضافية لترويسة الصفحة الأولى (انظر _header_pass)
     max_render_pixels: int = 40_000_000
+    fix_numbers: bool = True         # إعادة قراءة الأرقام الهندية المشوّهة (archive_ai/numfix.py)
+    auto_rotate: bool = True         # اكتشاف الصفحات المقلوبة/المدوّرة وتصحيحها (archive_ai/orient.py)
+    # تدوير يحدده المستخدم لكل صفحة {رقم الصفحة: 0|90|180|270} باتجاه عقارب الساعة؛ يتقدم على الآلي
+    rotations: Dict[int, int] = field(default_factory=dict)
     preprocess: PreprocessOptions = field(default_factory=PreprocessOptions)
 
 
@@ -100,7 +104,7 @@ _BODY_START = re.compile(r"^\s*(?:إلى|الى|إلي|To)\s*[:/]|^\s*(?:م|ال
 HEADER_FRACTION = 0.22
 
 
-def _header_pass(gray, engine, main_text):
+def _header_pass(gray, engine, main_text, fix_nums=True):
     """
     قراءة إضافية لأعلى الصفحة الأولى كعمودين منفصلين (يمين/يسار) بوضع «كتلة نص واحدة».
     سببها: ترويسة الكتب الرسمية متعددة الأعمدة (عربي | شعار | إنجليزي) وغالباً على ظل رمادي في
@@ -117,7 +121,11 @@ def _header_pass(gray, engine, main_text):
     out = []
     for x0, x1 in ((int(w * 0.45), w), (0, int(w * 0.55))):
         try:
-            res = eng.recognize(gray[:top, x0:x1])
+            part = gray[:top, x0:x1]
+            res = eng.recognize(part)
+            if fix_nums:
+                from .numfix import fix_numbers
+                fix_numbers(part, res.lines)
         except Exception:
             continue
         for ln in res.lines:
@@ -133,20 +141,59 @@ def _header_pass(gray, engine, main_text):
     return out
 
 
+def rotate_bbox(b, w, h, deg):
+    """تحويل مستطيل (x0,y0,x1,y1) في إطار بعرض w وارتفاع h إلى إطار الصورة بعد تدويرها deg باتجاه
+    عقارب الساعة."""
+    if not b or not deg:
+        return b
+    x0, y0, x1, y1 = b
+    if deg == 90:
+        return (h - y1, x0, h - y0, x1)
+    if deg == 180:
+        return (w - x1, h - y1, w - x0, h - y0)
+    if deg == 270:
+        return (y0, w - x1, y1, w - x0)
+    return b
+
+
 def _ocr_page(rgb, page_no, engine, opts):
+    from . import orient
+    forced = opts.rotations.get(page_no) if opts.rotations else None
+    rot = int(forced or 0) % 360
+    if rot:
+        rgb = orient.rotate_image(rgb, rot)
     gray, angle = preprocess(rgb, opts.preprocess)
+    auto = forced is None and opts.auto_rotate
+    if auto and orient.text_axis(gray) == "v":
+        # أسطر عمودية: الصفحة مدوّرة ربع دورة — نختار الاتجاه الذي يُقرأ
+        rot, _ = orient.best_of(gray, engine, (90, 270))
+        rgb = orient.rotate_image(rgb, rot)
+        gray, angle = preprocess(rgb, opts.preprocess)
+        auto = False
     result = engine.recognize(gray)
+    if auto and orient.looks_poor(result):
+        best, sc = orient.best_of(gray, engine, (0, 180))
+        if best == 180 and sc[180] >= max(12, 2 * sc[0] + 1):
+            rgb2 = orient.rotate_image(rgb, 180)
+            gray2, angle2 = preprocess(rgb2, opts.preprocess)
+            result2 = engine.recognize(gray2)
+            # لا نقلب الصفحة إلا إن كانت قراءتها كاملة مقلوبةً أفضل فعلاً
+            if orient.read_score(result2) > orient.read_score(result):
+                rot, rgb, gray, angle, result = 180, rgb2, gray2, angle2, result2
+    if opts.fix_numbers:
+        from .numfix import fix_numbers
+        fix_numbers(gray, result.lines)
     lines = [TextLine(text=l.text, confidence=l.conf, bbox=l.bbox) for l in result.lines]
     text = result.text
     if page_no == 1 and opts.header_pass:
-        extra = _header_pass(gray, engine, text)
+        extra = _header_pass(gray, engine, text, opts.fix_numbers)
         if extra:
             lines = extra + lines
             text = "\n".join(l.text for l in extra) + "\n" + text
     return PageText(
         page_no=page_no, method="ocr", text=text, lines=lines,
         ocr_confidence=result.mean_conf, deskew_angle=angle, ocr_engine=engine.name,
-        frame_size=(float(gray.shape[1]), float(gray.shape[0])))
+        frame_size=(float(gray.shape[1]), float(gray.shape[0])), rotation=rot)
 
 
 def read_document(path, engine: Optional[OCREngine] = None,
@@ -167,7 +214,6 @@ def read_document(path, engine: Optional[OCREngine] = None,
     def cancelled():
         return cancel_event is not None and cancel_event.is_set()
 
-    pages = []
     if ftype == "pdf":
         try:
             doc = pymupdf.open(path)
@@ -177,21 +223,24 @@ def read_document(path, engine: Optional[OCREngine] = None,
             if doc.needs_pass:
                 raise ReaderError("ملف PDF محمي بكلمة مرور.")
             total = doc.page_count
-            for i in range(total):
-                if cancelled():
-                    break
-                report(i + 1, total, "reading")
-                t0 = time.perf_counter()
-                try:
-                    page = doc.load_page(i)
-                    pt = _read_pdf_page(page, i + 1, engine, opts, lambda s: report(i + 1, total, s))
-                except Exception as e:   # صفحة تالفة لا توقف المستند
-                    pt = PageText(page_no=i + 1, method="failed", error=str(e))
-                pt.seconds = round(time.perf_counter() - t0, 2)
-                pages.append(pt)
-                # ذاكرة MuPDF المؤقتة تكبر مع كل صفحة (قيس: 89→381MB لـ30 صفحة)؛
-                # تفريغها بعد كل صفحة يبقي الاستهلاك ثابتاً (~132MB).
-                pymupdf.TOOLS.store_shrink(100)
+
+            def pdf_tasks():
+                # MuPDF يُستدعى هنا فقط (الخيط الرئيسي)؛ القراءة الضوئية وحدها تذهب للعمال
+                for i in range(total):
+                    if cancelled():
+                        return
+                    report(i + 1, total, "reading")
+                    t0 = time.perf_counter()
+                    try:
+                        prep = _prepare_pdf_page(doc.load_page(i), i + 1, opts)
+                    except Exception as e:      # صفحة تالفة لا توقف المستند
+                        prep = PageText(page_no=i + 1, method="failed", error=str(e))
+                    # ذاكرة MuPDF المؤقتة تكبر مع كل صفحة (قيس: 89→381MB لـ30 صفحة)؛
+                    # تفريغها بعد كل صفحة يبقي الاستهلاك ثابتاً (~132MB).
+                    pymupdf.TOOLS.store_shrink(100)
+                    yield i + 1, t0, prep
+
+            pages = _run_pages(pdf_tasks(), engine, opts, total, report)
     else:
         try:
             total = count_pages(path)
@@ -199,18 +248,15 @@ def read_document(path, engine: Optional[OCREngine] = None,
             raise ReaderError(f"تعذر فتح الصورة: {e}")
         if opts.mode == "text_only":
             raise ReaderError("الصور لا تحتوي طبقة نص؛ يلزم OCR.")
-        for i, rgb in enumerate(_iter_image_frames(path)):
-            if cancelled():
-                break
-            report(i + 1, total, "ocr")
-            t0 = time.perf_counter()
-            try:
-                pt = _ocr_page(rgb, i + 1, engine, opts)
-            except Exception as e:
-                pt = PageText(page_no=i + 1, method="failed", error=str(e))
-            pt.seconds = round(time.perf_counter() - t0, 2)
-            pages.append(pt)
-            del rgb
+
+        def image_tasks():
+            for i, rgb in enumerate(_iter_image_frames(path)):
+                if cancelled():
+                    return
+                report(i + 1, total, "ocr")
+                yield i + 1, time.perf_counter(), (rgb, [])
+
+        pages = _run_pages(image_tasks(), engine, opts, total, report)
 
     for p in pages:
         p.language = detect_language(p.text)
@@ -224,7 +270,8 @@ def read_document(path, engine: Optional[OCREngine] = None,
                         cancelled=cancelled() and len(pages) < total)
 
 
-def _read_pdf_page(page, page_no, engine, opts, stage):
+def _prepare_pdf_page(page, page_no, opts):
+    """يرجع PageText جاهزة (طبقة نص سليمة) أو (صورة الصفحة، تحذيرات) لتُقرأ ضوئياً."""
     warnings = []
     if opts.mode != "force_ocr":
         boxed = extract_page_lines(page)
@@ -234,12 +281,54 @@ def _read_pdf_page(page, page_no, engine, opts, stage):
             warns = [] if ok else [reason]
             if "\ufffd" in text:
                 warns.append("بعض المحارف في طبقة النص غير قابلة للقراءة (�) — راجع النص أو أعد القراءة بـ OCR")
+            rot = int((opts.rotations or {}).get(page_no) or 0) % 360
+            pw, ph = page.rect.width, page.rect.height
             return PageText(page_no=page_no, method="text_layer", text=text,
-                            lines=[TextLine(text=t, bbox=b) for t, b in boxed], warnings=warns,
-                            frame_size=(page.rect.width, page.rect.height))
+                            lines=[TextLine(text=t, bbox=rotate_bbox(b, pw, ph, rot))
+                                   for t, b in boxed], warnings=warns,
+                            frame_size=(ph, pw) if rot in (90, 270) else (pw, ph),
+                            rotation=rot)
         warnings.append(reason + " → استخدام OCR")
-    stage("ocr")
     rgb, _ = _render_pdf_page(page, opts.render_dpi, opts.max_render_pixels)
-    pt = _ocr_page(rgb, page_no, engine, opts)
-    pt.warnings = warnings + pt.warnings
+    return rgb, warnings
+
+
+def _ocr_job(page_no, t0, prep, engine, opts):
+    if isinstance(prep, PageText):
+        pt = prep
+    else:
+        rgb, warnings = prep
+        try:
+            pt = _ocr_page(rgb, page_no, engine, opts)
+            pt.warnings = warnings + pt.warnings
+        except Exception as e:
+            pt = PageText(page_no=page_no, method="failed", error=str(e))
+    pt.seconds = round(time.perf_counter() - t0, 2)
     return pt
+
+
+def _workers(engine, total):
+    """عدد الصفحات التي تُقرأ معاً. Tesseract يعمل كعملية منفصلة بخيط واحد (OMP_THREAD_LIMIT=1)
+    فيتوازى بأمان؛ المحركات الأخرى (قارئ ويندوز) تبقى صفحة بصفحة."""
+    if total < 2 or not getattr(engine, "parallel_safe", False):
+        return 1
+    return max(1, min(total, (os.cpu_count() or 2) - 1, 4))
+
+
+def _run_pages(tasks, engine, opts, total, report):
+    """يقرأ الصفحات بالتوازي مع الحفاظ على ترتيبها، ولا يسبق القراءة بأكثر من نافذة صغيرة
+    من الصفحات المحوّلة لصور (حتى لا تتضخم الذاكرة في الملفات الطويلة)."""
+    n = _workers(engine, total)
+    if n == 1:
+        return [_ocr_job(no, t0, prep, engine, opts) for no, t0, prep in tasks]
+    from collections import deque
+    from concurrent.futures import ThreadPoolExecutor
+    out, window = [], deque()
+    with ThreadPoolExecutor(max_workers=n, thread_name_prefix="ocr") as pool:
+        for no, t0, prep in tasks:
+            window.append(pool.submit(_ocr_job, no, t0, prep, engine, opts))
+            while len(window) > n:
+                out.append(window.popleft().result())
+        while window:
+            out.append(window.popleft().result())
+    return out

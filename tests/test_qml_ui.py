@@ -356,3 +356,74 @@ def test_archive_delete_allows_readding_file(qa):
     r.clearAll()
     assert r.add_files([a]) == 1                        # الملف لم يعد «محفوظاً سابقاً»
     assert r.commitSave(r.form)["ok"] and qa.db.count() == 1
+
+
+def test_review_rotate_rereads_and_rotation_is_saved(qa):
+    from archive_ai import store
+    r = qa.reader
+    r.add_files([_pdf(qa.tmp, "rot.pdf")])
+    assert r.reviewOpen and r.result.doc.pages[0].rotation == 0
+    token = r.docToken
+    assert r.rotatePage(1, 90)                       # إعادة قراءة بالتدوير المطلوب
+    assert r.reviewOpen and r.result.doc.pages[0].rotation == 90
+    assert r.docToken != token
+    assert qa.page_provider.rotations[r.docToken] == {1: 90}
+    img = qa.page_provider.requestImage(r.docToken + "/1", None, None)
+    assert img.width() > img.height()                # الصفحة A4 الطولية صارت عرضية في المعاينة
+    assert r.rotatePage(1, -90) and r.result.doc.pages[0].rotation == 0
+    assert r.rotatePage(1, 180)
+    assert r.commitSave(r.form)["ok"]
+    lid = int(qa.archive.rows[0]["id"])
+    assert store.page_rotations(qa.db.db_path, lid) == {1: 180}
+
+
+def test_viewer_rotation_applies_to_print_download_share(qa, monkeypatch):
+    import pymupdf
+    from archive_ai import store
+    from ui_qml import backend, letter_export as lx
+    r = qa.reader
+    r.add_files([_pdf(qa.tmp, "v.pdf")])
+    assert r.commitSave(r.form)["ok"]
+    lid = int(qa.archive.rows[0]["id"])
+    qa.archive.viewLetter(lid)
+    assert qa.archive.rotateViewerPage(1, 90) == 90
+    assert qa.archive.rotateViewerPage(1, 90) == 180
+    assert store.page_rotations(qa.db.db_path, lid) == {1: 180}
+    assert qa.page_provider.rotations[qa.archive.viewer["token"]] == {1: 180}
+
+    dl = str(qa.tmp / "معتدل.pdf")
+    monkeypatch.setattr(backend, "_ask_save_path", lambda *a: dl)
+    assert qa.archive.downloadLetter(lid) == dl
+    with pymupdf.open(dl) as d:
+        assert d[0].rotation == 180                  # تدوير بلا فقدان
+    path, _ = lx.letter_file(qa.db.db_path, lid)
+    with pymupdf.open(path) as d:
+        assert d[0].rotation == 0                    # نسخة الأرشيف الأصلية لم تُمس
+
+    out = str(qa.tmp / "printed.pdf")
+    monkeypatch.setattr(backend, "_ask_printer", lambda title: lx.pdf_printer(out))
+    assert qa.archive.printLetter(lid)
+
+    assert qa.archive.copyLetterFile(lid)
+    urls = QtWidgets.QApplication.clipboard().mimeData().urls()
+    shared = urls[0].toLocalFile()
+    assert os.path.normpath(shared) != os.path.normpath(path)
+    with pymupdf.open(shared) as d:
+        assert d[0].rotation == 180
+    QtWidgets.QApplication.clipboard().clear()
+
+    assert qa.archive.rotateViewerPage(1, 180) == 0  # العودة للوضع الأصلي تحذف الصف
+    assert store.page_rotations(qa.db.db_path, lid) == {}
+    assert qa.errors == []
+
+
+def test_rotated_copy_of_image(tmp_path):
+    from PIL import Image
+    from ui_qml import letter_export as lx
+    src = str(tmp_path / "a.png")
+    Image.new("RGB", (40, 20), "white").save(src)
+    out = lx.rotated_copy(src, str(tmp_path / "b.png"), {1: 90})
+    with Image.open(out) as im:
+        assert im.size == (20, 40)
+    same = lx.rotated_copy(src, str(tmp_path / "c.png"), {})
+    assert open(same, "rb").read() == open(src, "rb").read()

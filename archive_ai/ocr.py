@@ -39,6 +39,7 @@ class OCRLineResult:
     text: str
     conf: Optional[float]
     bbox: tuple
+    words: List["OCRWord"] = field(default_factory=list)   # بترتيب القراءة (لإعادة قراءة مقاطع)
 
 
 @dataclass
@@ -97,6 +98,8 @@ class OCREngine:
 
 class TesseractEngine(OCREngine):
     name = "tesseract"
+
+    parallel_safe = True          # كل قراءة عملية مستقلة: يمكن قراءة عدة صفحات معاً
 
     def __init__(self, langs="ara+eng", psm=3, tesseract_cmd=None, tessdata_dir=None,
                  timeout=180):
@@ -173,7 +176,7 @@ def _build_page(word_groups):
         all_words.extend(ordered)
         bbox = (min(w.x0 for w in words), min(w.y0 for w in words),
                 max(w.x1 for w in words), max(w.y1 for w in words))
-        lines.append(OCRLineResult(" ".join(w.text for w in ordered), _mean_conf(ordered), bbox))
+        lines.append(OCRLineResult(" ".join(w.text for w in ordered), _mean_conf(ordered), bbox, ordered))
     lines.sort(key=lambda l: (round(l.bbox[1] / 12), -l.bbox[2]))
     return OCRPageResult(lines=lines, mean_conf=_mean_conf(all_words))
 

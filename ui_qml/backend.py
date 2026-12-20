@@ -482,12 +482,15 @@ class ReaderBridge(QObject):
         except Exception:
             return []
 
-    def _analyze(self, path):
+    def _analyze(self, path, rotations=None):
         self._set_state(status=os.path.basename(path))
-        if path in self.cache:
+        if rotations is None and path in self.cache:
             self._on_done(self.cache.pop(path))
             return
-        w = self.worker_cls(path, self.settings(), self._existing())
+        settings = self.settings()
+        if rotations:
+            settings.rotations = dict(rotations)
+        w = self.worker_cls(path, settings, self._existing())
         self.worker = w
         w.progress.connect(self._on_progress)
         w.finished_ok.connect(self._on_done)
@@ -552,6 +555,10 @@ class ReaderBridge(QObject):
         details = [{"kind": "bad", "text": f"تكرار محتمل — سجل #{m.record_id}: {m.message}"}
                    for m in rv.duplicates]
         details += [{"kind": "info", "text": w} for w in rv.warnings]
+        turned = [p.page_no for p in doc.pages if p.rotation]
+        if turned:
+            details.append({"kind": "info", "text": "صُحّح اتجاه الصفحة " + "، ".join(map(str, turned))
+                            + " قبل قراءتها (كانت مقلوبة أو مدوّرة). استخدم زرّي التدوير إن لزم."})
         for key, s in st.items():
             fr = f.get(key)
             if fr and fr.flags:
@@ -574,7 +581,8 @@ class ReaderBridge(QObject):
         self._doc_token = uuid.uuid4().hex[:12]
         provider = getattr(self.app, "page_provider", None)
         if provider is not None:
-            provider.register(self._doc_token, res.path)
+            provider.register(self._doc_token, res.path,
+                              {p.page_no: p.rotation for p in doc.pages if p.rotation})
         self._highlight = {}
         self._review_open = True
         self.reviewChanged.emit()
@@ -597,6 +605,17 @@ class ReaderBridge(QObject):
             self._old_workers.append(self.prefetch)
         self.prefetch = w
         w.start()
+
+    @Slot(int, int, result=bool)
+    def rotatePage(self, page_no, delta):
+        """يدير صفحة الكتاب المفتوح ربع دورة (delta = 90 أو -90) ويعيد قراءته معتدلاً.
+        التدوير يُحفظ مع الكتاب عند الحفظ ويُستخدم في العرض والطباعة والتنزيل."""
+        if not self.result or self._running() or self.current is None:
+            return False
+        rot = {p.page_no: p.rotation for p in self.result.doc.pages}
+        rot[int(page_no)] = (rot.get(int(page_no), 0) + int(delta)) % 360
+        self._analyze(self.result.path, rot)
+        return True
 
     @Slot(str, result=bool)
     def showSource(self, key):
@@ -844,6 +863,12 @@ class ArchiveBridge(QObject):
         path, name = lx.letter_file(self.app.db.db_path, int(letter_id))
         return logic.row_dict(row), path, name
 
+    def _rot(self, letter_id):
+        try:
+            return store.page_rotations(self.app.db.db_path, int(letter_id))
+        except Exception:
+            return {}
+
     def _font(self):
         try:
             return self.app.theme_map.value("font") or ""
@@ -861,7 +886,7 @@ class ArchiveBridge(QObject):
             token = uuid.uuid4().hex[:12]
             provider = getattr(self.app, "page_provider", None)
             if provider is not None:
-                provider.register(token, path)
+                provider.register(token, path, self._rot(letter_id))
             try:
                 pages = lx.page_count(path)
             except Exception:
@@ -871,6 +896,29 @@ class ArchiveBridge(QObject):
                         "fields": [{"label": lbl, "value": str(row.get(k) or "")} for k, lbl in lx.DETAIL_FIELDS]}
         self.viewerChanged.emit()
         self.viewRequested.emit(int(letter_id))
+
+    @Slot(int, int, result=int)
+    def rotateViewerPage(self, page_no, delta):
+        """تدوير صفحة الكتاب المعروض ربع دورة (delta = 90 أو -90) وحفظ ذلك — الملف الأصلي لا يُمس.
+        الطباعة والتنزيل والمشاركة تستخدم الصفحة معتدلة بعدها."""
+        v = self._viewer
+        if not v or not v.get("hasFile"):
+            return 0
+        lid = int(v["id"])
+        try:
+            deg = store.set_page_rotation(self.app.db.db_path, lid,
+                                          page_no, self._rot(lid).get(page_no, 0) + int(delta))
+        except Exception as e:
+            self.app.notify.emit("bad", "تعذر حفظ التدوير", str(e))
+            return 0
+        path, _ = lx.letter_file(self.app.db.db_path, lid)
+        token = uuid.uuid4().hex[:12]
+        provider = getattr(self.app, "page_provider", None)
+        if provider is not None and path:
+            provider.register(token, path, self._rot(lid))
+        self._viewer = dict(v, token=token)
+        self.viewerChanged.emit()
+        return deg
 
     @Slot(int, result=bool)
     def printLetter(self, letter_id):
@@ -883,7 +931,7 @@ class ArchiveBridge(QObject):
             return False
         try:
             if path:
-                lx.print_file(printer, path)
+                lx.print_file(printer, path, rotations=self._rot(letter_id))
             else:
                 lx.print_details(printer, row, self._font())
         except Exception as e:
@@ -921,7 +969,7 @@ class ArchiveBridge(QObject):
             return ""
         try:
             if path:
-                lx.save_copy(path, out)
+                lx.rotated_copy(path, out, self._rot(letter_id))
             else:
                 lx.export_details_pdf(row, out, self._font())
         except Exception as e:
@@ -935,9 +983,13 @@ class ArchiveBridge(QObject):
         row, path, name = self._letter(letter_id)
         if row is None:
             return None
-        if path:
-            return path
         folder = os.path.join(os.path.dirname(os.path.abspath(self.app.db.db_path)), "exports")
+        if path:
+            rot = self._rot(letter_id)
+            if not rot:
+                return path
+            os.makedirs(folder, exist_ok=True)     # نسخة معتدلة للمشاركة؛ الأصل المؤرشف لا يتغير
+            return lx.rotated_copy(path, os.path.join(folder, lx.suggested_name(row, name)), rot)
         os.makedirs(folder, exist_ok=True)
         return lx.export_details_pdf(row, os.path.join(folder, lx.suggested_name(row)), self._font())
 

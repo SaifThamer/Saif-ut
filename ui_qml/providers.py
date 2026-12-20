@@ -42,6 +42,8 @@ ICONS = {
     "chevron_left": '<path d="m15 18-6-6 6-6"/>',
     "chevron_right": '<path d="m9 18 6-6-6-6"/>',
     "chevron_down": '<path d="m6 9 6 6 6-6"/>',
+    "rotate_cw": '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
+    "rotate_ccw": '<path d="M4 11a8 8 0 1 1 2.3 5.7"/><path d="M4 4v7h7"/>',
     "refresh": '<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
     "shield": '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
     "sparkle": '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
@@ -102,10 +104,12 @@ class PageProvider(QQuickImageProvider):
     def __init__(self):
         super().__init__(QQuickImageProvider.ImageType.Image)
         self.paths = {}            # token → path
+        self.rotations = {}        # token → {رقم الصفحة: زاوية باتجاه عقارب الساعة}
         self._cache = {}
 
-    def register(self, token, path):
+    def register(self, token, path, rotations=None):
         self.paths[token] = path
+        self.rotations[token] = dict(rotations or {})
         self._cache = {k: v for k, v in self._cache.items() if k[0] == token}
 
     def requestImage(self, ident, size, requested):
@@ -119,14 +123,24 @@ class PageProvider(QQuickImageProvider):
         img.fill(QColor("white"))
         if path:
             try:
-                img = page_image(path, page_no)
+                img = page_image(path, page_no,
+                                 rotation=self.rotations.get(token, {}).get(page_no, 0))
             except Exception:
                 pass
         self._cache[key] = img
         return img
 
 
-def page_image(path, page_no, dpi=130):
+def page_image(path, page_no, dpi=130, rotation=0):
+    img = _page_image(path, page_no, dpi)
+    rotation = int(rotation or 0) % 360
+    if rotation:
+        from PySide6.QtGui import QTransform
+        img = img.transformed(QTransform().rotate(rotation))
+    return img
+
+
+def _page_image(path, page_no, dpi=130):
     if path.lower().endswith(".pdf"):
         import pymupdf
         with pymupdf.open(path) as d:

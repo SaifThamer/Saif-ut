@@ -27,6 +27,8 @@ class PageText(BaseModel):
     # أبعاد الإطار الذي تُقاس به bbox للأسطر: نقاط الصفحة (طبقة النص) أو بكسلات الصورة
     # بعد المعالجة (OCR). تُستخدم لتظليل مصدر الحقل على معاينة الصفحة (تقريبياً عند التدوير).
     frame_size: Optional[Tuple[float, float]] = None
+    # تدوير الصفحة (باتجاه عقارب الساعة) قبل قراءتها: آلياً أو بطلب المستخدم. المعاينة تُدار به
+    rotation: int = 0
     seconds: float = 0.0
     warnings: List[str] = Field(default_factory=list)
     error: Optional[str] = None

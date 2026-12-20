@@ -183,6 +183,13 @@ Window {
                         IconBtn { iconName: "minus"; tip: "تصغير"; enabled: vw.zoom > 0.5; onClicked: vw.zoom = Math.max(0.5, vw.zoom - 0.25) }
                         Txt { text: Math.round(vw.zoom * 100) + "%"; soft: true; Layout.preferredWidth: 44; horizontalAlignment: Text.AlignHCenter }
                         IconBtn { iconName: "add_zoom"; tip: "تكبير"; enabled: vw.zoom < 3; onClicked: vw.zoom = Math.min(3, vw.zoom + 0.25) }
+                        Rectangle { width: 1; height: 22; color: Theme.border; visible: !!v.hasFile }
+                        IconBtn { objectName: "viewerRotateCcw"; iconName: "rotate_ccw"; visible: !!v.hasFile
+                                  tip: "تدوير الصفحة عكس عقارب الساعة (يُحفظ، والأصل لا يتغير)"
+                                  onClicked: Archive.rotateViewerPage(vw.pageNo, -90) }
+                        IconBtn { objectName: "viewerRotateCw"; iconName: "rotate_cw"; visible: !!v.hasFile
+                                  tip: "تدوير الصفحة مع عقارب الساعة (يُحفظ، والأصل لا يتغير)"
+                                  onClicked: Archive.rotateViewerPage(vw.pageNo, 90) }
                     }
                     Rectangle {
                         Layout.fillWidth: true

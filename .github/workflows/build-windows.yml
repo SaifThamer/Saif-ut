@@ -47,7 +47,7 @@ jobs:
         run: |
           "VERSION = `"3.0.${{ github.run_number }}`"" | Out-File -Encoding utf8 ui/_version.py
           pyinstaller --noconfirm --onedir --windowed --name "$env:APP_NAME" `
-            --add-data "ui/fonts;ui/fonts" --add-data "ui_qml/qml;ui_qml/qml" `
+            --add-data "ui/fonts;ui/fonts" --add-data "ui_qml/qml;ui_qml/qml" --add-data "models/ocr;models/ocr" `
             --hidden-import PySide6.QtQuick --hidden-import PySide6.QtQuickControls2 --hidden-import PySide6.QtPrintSupport `
             --collect-submodules winrt `
             --exclude-module PyQt5 --exclude-module paddle --exclude-module paddleocr `
@@ -104,6 +104,7 @@ jobs:
           تصميم جديد كلياً للواجهات بتقنية Qt Quick (QML): هوية رسمية بالكحلي والذهبي، وضع داكن، رسوم انتقالية، ونافذة مراجعة لكل كتاب.
           الواجهة الكلاسيكية السابقة متاحة بتشغيل البرنامج مع الخيار --classic. طريقة العمل وقاعدة البيانات لم تتغيرا.
           محرّكا قراءة: Tesseract المرفق، وقارئ ويندوز المدمج (يُفعَّل من الإعدادات بعد إضافة حزمة العربية في ويندوز).
+          قراءة أدق: نموذج محلي (PP-OCRv5 العربي) يعيد قراءة الأرقام الهندية المشوّهة (رقم الكتاب وتاريخه)، وتصحيح آلي للصفحات المقلوبة أو المدوّرة، مع زرّي تدوير في نافذة المراجعة والعرض، وقراءة صفحات الكتاب الواحد بالتوازي.
           الاستخراج السريع بالقواعد يعمل دون أي تنزيل؛ النموذج اللغوي المحلي اختياري. راجع docs/USER_GUIDE_AR.md.
           بصمة الملف SHA-256: $hash
           تم بناؤه واجتاز الفحص الذاتي آلياً على Windows (selftest-report.json).

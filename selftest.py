@@ -84,6 +84,48 @@ def run(out_path):
                 "ocr_confidence": d.ocr_confidence}
     _check(report, "ocr", ocr)
 
+    def smart_reading():
+        # نموذج الأرقام الهندية (ONNX عبر OpenCV) مرفق ويعمل، والصفحة المقلوبة تُكتشف وتُعدَّل
+        import cv2
+        import numpy as np
+        import pymupdf
+        from archive_ai import numfix, pipeline
+        from archive_ai.ocr import TesseractEngine
+        from archive_ai.reader import read_document
+        rec = numfix.LineRecognizer.get()
+        if rec is None:
+            raise RuntimeError(f"نموذج الأرقام غير موجود (model_dir={numfix.model_dir()})")
+        font = _arabic_font()
+        doc = pymupdf.open()
+        page = doc.new_page(width=300, height=80)
+        page.insert_htmlbox(pymupdf.Rect(10, 10, 290, 70),
+                            '<div style="font-family:F; font-size:28pt">٢٠٢٦</div>',
+                            css="@font-face{font-family:F;src:url(%s);}" % os.path.basename(font),
+                            archive=pymupdf.Archive(os.path.dirname(font)))
+        pix = page.get_pixmap(dpi=150, colorspace=pymupdf.csGRAY)
+        gray = np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width)
+        ys, xs = np.nonzero(gray < 128)
+        crop = gray[max(0, ys.min() - 8):ys.max() + 8, max(0, xs.min() - 8):xs.max() + 8]
+        digits, conf = rec.recognize(crop)
+        if sum(ch in numfix.AI_DIGITS for ch in digits) < 2:
+            raise RuntimeError(f"نموذج الأرقام لم يقرأ أرقاماً هندية: {digits!r}")
+        src = os.path.join(work, "scan.pdf")
+        with pymupdf.open(src) as d:
+            pix = d[0].get_pixmap(dpi=200)
+        rgb = np.frombuffer(pix.samples, np.uint8).reshape(pix.height, pix.width, pix.n)[:, :, :3]
+        upside = os.path.join(work, "مقلوب.png")
+        ok, buf = cv2.imencode(".png", cv2.rotate(np.ascontiguousarray(rgb), cv2.ROTATE_180))
+        with open(upside, "wb") as f:               # imwrite لا يقبل المسارات العربية على ويندوز
+            f.write(buf.tobytes())
+        cmd, tessdata = pipeline.find_tesseract(pipeline.EngineSettings())
+        d = read_document(upside, TesseractEngine(tesseract_cmd=cmd, tessdata_dir=tessdata))
+        found = [w for w in ("وزارة", "التخطيط", "العدد", "صيانة", "المباني") if w in d.text]
+        if d.pages[0].rotation != 180 or len(found) < 3:
+            raise RuntimeError(f"الصفحة المقلوبة لم تُصحَّح: rotation={d.pages[0].rotation} text={d.text[:120]!r}")
+        return {"model_dir": numfix.model_dir(), "digits": digits, "digits_conf": round(conf, 2),
+                "upside_down_rotation": d.pages[0].rotation, "found_words": found}
+    _check(report, "smart_reading", smart_reading)
+
     def ollama():
         from archive_ai import ollama_runtime, pipeline
         rt = ollama_runtime.OllamaRuntime(pipeline.app_base_dir(), port=11499,

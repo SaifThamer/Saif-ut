@@ -12,7 +12,7 @@ import shutil
 import sys
 import threading
 from dataclasses import dataclass, field
-from typing import Callable, List, Optional
+from typing import Callable, Dict, List, Optional
 
 from .arabic import normalize_for_search
 from .extract import ExtractionOutcome, extract_fields
@@ -40,6 +40,9 @@ class EngineSettings:
     use_llm: bool = False             # الافتراضي: الاستخراج السريع بالقواعد فقط
     # محرك القراءة الضوئية: tesseract (المرفق) | windows (المدمج في ويندوز) | auto (ويندوز إن توفر)
     ocr_engine: str = "tesseract"
+    auto_rotate: bool = True          # تصحيح الصفحات المقلوبة/المدوّرة آلياً
+    # تدوير يختاره المستخدم من نافذة المراجعة {رقم الصفحة: 0|90|180|270}؛ لا يُحفظ في الإعدادات
+    rotations: Dict[int, int] = field(default_factory=dict)
 
     @classmethod
     def from_config(cls, cfg: dict):
@@ -51,7 +54,8 @@ class EngineSettings:
                    own_org_names=names, use_llm=bool(cfg.get("use_local_llm")),
                    tesseract_cmd=cfg.get("tesseract_cmd") or None,
                    tessdata_dir=cfg.get("tessdata_dir") or None,
-                   ocr_engine=cfg.get("ocr_engine") or "tesseract")
+                   ocr_engine=cfg.get("ocr_engine") or "tesseract",
+                   auto_rotate=cfg.get("auto_rotate", True) is not False)
 
 
 def make_ocr_engine(settings: "EngineSettings"):
@@ -134,7 +138,9 @@ def analyze(path, settings: EngineSettings, existing=(), progress: Optional[Call
 
     engine, eng_warnings = make_ocr_engine(settings)
     warnings.extend(eng_warnings)
-    doc = read_document(path, engine, ReaderOptions(mode=settings.read_mode),
+    doc = read_document(path, engine, ReaderOptions(mode=settings.read_mode,
+                                                  auto_rotate=settings.auto_rotate,
+                                                  rotations=dict(settings.rotations or {})),
                         progress=lambda i, n, st: report("read", i, n, f"قراءة الصفحة {i} من {n}"),
                         cancel_event=cancel_event)
     if doc.cancelled:
