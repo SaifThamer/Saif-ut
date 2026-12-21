@@ -38,7 +38,9 @@ def main():
     ap.add_argument("--tesseract-cmd")
     ap.add_argument("--out")
     ap.add_argument("--json")
+    ap.add_argument("--fields", help="قياس هذه الحقول فقط (مفصولة بفواصل)، مثل document_number,subject")
     a = ap.parse_args()
+    only = [f.strip() for f in a.fields.split(",")] if a.fields else None
 
     with open(os.path.join(a.samples_dir, "ground_truth.json"), encoding="utf-8") as f:
         gt = json.load(f)
@@ -48,13 +50,15 @@ def main():
     if warns and a.engine == "windows":
         sys.exit("المحرك المطلوب غير متاح: " + " | ".join(warns))
 
-    rows, per_field = [], {f: [0, 0] for f in FIELDS}
+    rows, per_field = [], {f: [0, 0] for f in (only or FIELDS)}
     for name in sorted(gt):
         t0 = time.time()
         r = pipeline.analyze(os.path.join(a.samples_dir, name), s)
         sec = time.time() - t0
         pred = {k: fr.value for k, fr in r.review.fields.items()}
         sc = score_case(pred, truth_of(gt[name]))
+        if only:
+            sc = {f: v for f, v in sc.items() if f in only}
         ok = sum(v["ok"] for v in sc.values())
         inv = sum(v.get("invented", False) for v in sc.values())
         for f, v in sc.items():

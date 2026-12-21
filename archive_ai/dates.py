@@ -83,3 +83,13 @@ def parse_date(text):
         iso = _mk(2000 + int(m.group(3)), m.group(2), m.group(1))
         return iso, "سنة بخانتين — افتُرض القرن 2000" if iso else "تاريخ غير صالح"
     return None, "تعذر فهم صيغة التاريخ"
+
+
+def plausible_date(text, min_year=1950):
+    """تاريخ صالح بسنة معقولة لكتاب رسمي (من min_year إلى السنة القادمة) — للمفاضلة بين قراءات
+    ضوئية؛ «1011/7/18» صالح شكلاً لكنه قراءة خاطئة لـ«٢٠٢٦/٢/١٨»."""
+    iso, _ = parse_date(text)
+    if not iso:
+        return None
+    from datetime import date
+    return iso if min_year <= int(iso[:4]) <= date.today().year + 1 else None

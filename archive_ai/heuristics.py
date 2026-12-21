@@ -13,7 +13,7 @@ import re
 from difflib import SequenceMatcher
 
 from .arabic import clean_text
-from .dates import parse_date
+from .dates import parse_date, plausible_date
 from .rules import find_date_candidates, find_number_candidates
 from .schema import LLMExtraction
 
@@ -24,6 +24,10 @@ _TO_SIR = re.compile(r"^(?:إلى\s+|الى\s+)?(?:السيد(?:ة)?|الساد�
                      r"(?:\s+(?:المحترم(?:ة|ون|ين)?|الموقر(?:ة)?))?\s*[.،,]?$")
 _FROM = re.compile(_A + r"(?:من|From)\s*[:/：]\s*(.+)$", re.I)
 _SUBJ = re.compile(r"^(?:الموضوع|موضوع|م|Subject|Subj|Re)\s*[:/：]\s*(.+)$", re.I)
+# «م/» كما تشوّهها القراءة الضوئية في الكتب العربية: «p /» أو «/p» (انعكاس الاتجاه) أو «… / p» في آخر السطر.
+# تُقبل فقط إذا كان بعدها نص عربي، فلا تطابق سطراً إنجليزياً.
+_SUBJ_OCR = re.compile(r"^(?:[pP]\s*[/|]|[/|]\s*[pP](?=\s))\s*([\u0621-\u064A].*)$")
+_SUBJ_OCR_END = re.compile(r"^([\u0621-\u064A][^/|]*?)\s*[/|]\s*[pP]$")
 _ATT_WORD = r"(?:المر\s?ا?فقات|المرفق|مرفقات|Attachments?|Enclosures?|Encl)"
 _ATT = re.compile(r"^" + _ATT_WORD + r"\.?\s*[:/：]\s*(.+)$", re.I)
 # «المرافقات» وحدها، أو يتبعها ضجيج OCR بلا كلمة عربية حقيقية («المرافقات - ج 3»)
@@ -180,11 +184,42 @@ def find_recipient(lines):
     return None
 
 
+_NON_CONNECTING = "اأإآدذرزوؤة"
+
+
+def _join_split_letters(v):
+    """
+    القراءة الضوئية تفصل الكلمة عند الفراغ الطبيعي بعد الحروف التي لا تتصل بما بعدها
+    («اعمام» ← «اعما م»). حرف عربي منفرد (غير «و» العاطفة) بعد كلمة تنتهي بأحدها يُعاد وصله.
+    """
+    toks = v.split(" ")
+    out = []
+    for t in toks:
+        if (out and len(t) == 1 and _AR_LETTER.match(t) and t != "و"
+                and out[-1] and out[-1][-1] in _NON_CONNECTING):
+            out[-1] += t
+        else:
+            out.append(t)
+    return " ".join(out)
+
+
+def _clean_subject(v):
+    v = _strip(v)
+    if v and _AR_LETTER.search(v):
+        # بقايا قراءة ضوئية في آخر الموضوع العربي: رقم أو رمز منفرد («… بمعلومات 9»)
+        v = re.sub(r"(?:\s+(?:[0-9٠-٩]|[^\w\s]{1,3}|-{2,}))+$", "", v).strip() or None
+        v = _join_split_letters(v) if v else v
+    return v
+
+
+_AR_LETTER = re.compile(r"[\u0621-\u064A]")
+
+
 def find_subject(lines):
     for ln in lines[:30]:
-        m = _SUBJ.match(ln)
+        m = _SUBJ.match(ln) or _SUBJ_OCR.match(ln) or _SUBJ_OCR_END.match(ln)
         if m:
-            return _strip(m.group(1))
+            return _clean_subject(m.group(1))
     return None
 
 
@@ -393,10 +428,28 @@ _NUM_LABEL_LINE = re.compile(r"^(?:العدد|الرقم|رقمنا|رقم\s+ا�
 _ANY_LABEL_PREFIX = re.compile(r"^(?:التاريخ|تاريخ\s+الكتاب|Date|DEP|الموافق)\s*[:：/]?\s*", re.I)
 
 
+def _number_quality(val):
+    """
+    وضوح قراءة رقم كتاب (للمفاضلة بين قراءات متعددة للسطر نفسه: الترويسة/الصفحة/القراءة المركّزة).
+    يُخصم: حروف لاتينية مع عربية، خلط أرقام لاتينية بهندية، رموز شاذة، «/» فارغة الجانب.
+    """
+    v = val or ""
+    q = 0.0
+    if _AR_LETTER.search(v) and re.search(r"[A-Za-z]", v):
+        q -= 1.0
+    if re.search(r"[0-9]", v) and re.search(r"[٠-٩]", v):
+        q -= 1.0
+    q -= 0.5 * len(re.findall(r"[?؟@!()\[\]{}|\"'“”*#=~]", v))
+    if re.match(r"^\s*/", v):
+        q -= 0.3
+    return q
+
+
 def find_number(text, lines):
     nums = find_number_candidates(text)
     if nums:
-        return nums[0][0]
+        # أوضح قراءة؛ عند التساوي الأولى في الصفحة
+        return max(enumerate(nums), key=lambda e: (_number_quality(e[1][0]), -e[0]))[1][0]
     # «العدد : هـ ت/ت خ /» والرقم نفسه في السطر التالي (ترويسة يكون فيها الرقم تحت التسمية)
     for i, ln in enumerate(lines[:20]):
         m = _NUM_LABEL_LINE.match(ln)
@@ -440,9 +493,13 @@ def _number_above_date(lines):
     التواريخ وأرقام الهواتف. القيمة كما ظهرت حرفياً في المستند.
     """
     end = _header_end(lines)
+    dates_seen = 0
     for i in range(1, end):
         if len(lines[i]) > 45 or not _has_date(lines[i]):
             continue                  # تاريخ الترويسة في سطر قصير، لا في المتن
+        dates_seen += 1
+        if dates_seen > 3:
+            break                     # الترويسة قد تُقرأ مرتين (قراءة الأعمدة + الصفحة كاملة)
         for j in (i - 1, i - 2):
             if j < 0:
                 break
@@ -451,6 +508,8 @@ def _number_above_date(lines):
                 continue              # شكل تاريخ (ولو مشوهاً) ليس رقم كتاب
             rest = _ANY_LABEL_PREFIX.sub("", _NUM_LABEL_LINE.sub(r"\1", ln)).strip()
             rest = re.sub(r"^[^\d٠-٩:：]{2,12}\s*[:：]\s*", "", rest)   # تسمية مشوهة «العدذ :»
+            if re.search(r"[()؟?!@{}\[\]]", rest):
+                continue              # قيمة مشوّهة: جزء منها ليس رقم الكتاب (فراغ أصدق من رقم خاطئ)
             # القيمة كلها رموز مختصرة وأرقام (مثل «س ع/ص م 40417») ← تؤخذ كاملة كما وردت
             if re.search(r"[\d٠-٩]{2,}", rest) and not re.search(r"[A-Za-z\u0621-\u064A]{4,}", rest) \
                     and not re.search(r"[\d٠-٩]{9,}", rest) \
@@ -463,7 +522,6 @@ def _number_above_date(lines):
                         or re.fullmatch(r"(?:19|20|١٩|٢٠)[\d٠-٩]{2}", tok):
                     continue          # هاتف أو سنة منفردة ليست رقم كتاب
                 return tok
-        return None                   # نفحص التاريخ الأول في الترويسة فقط
     return None
 
 
@@ -471,15 +529,20 @@ def find_date(text, lines, number=None):
     raw = []
     num_digits = re.findall(r"[\d٠-٩]{3,}", number or "")
     for val, _ in find_date_candidates(text):
-        if parse_date(val)[0]:
+        if plausible_date(val):
             return val
         if any(d in val for d in num_digits):
             continue                  # قيمة تحت «التاريخ:» هي في الحقيقة تتمة رقم الكتاب
         raw.append(val)
     # تاريخ منفرد في سطر: الترويسة أولاً ثم أسفل الكتاب (توقيع الطلبات)
+    later = None
     for ln in lines[:30] + lines[-8:]:
         if _date_only(ln):
-            return ln
+            if plausible_date(ln):
+                return ln
+            later = later or ln
+    if later and not raw:
+        return later
     return raw[0] if raw else None   # قيمة غير صالحة تُعرض مُعلَّمة للمراجعة
 
 

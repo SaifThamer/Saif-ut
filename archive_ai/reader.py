@@ -42,6 +42,7 @@ class ReaderOptions:
     header_pass: bool = True         # قراءة إضافية لترويسة الصفحة الأولى (انظر _header_pass)
     max_render_pixels: int = 40_000_000
     fix_numbers: bool = True         # إعادة قراءة الأرقام الهندية المشوّهة (archive_ai/numfix.py)
+    focus_fields: bool = True        # قراءة مركّزة لأسطر العدد/التاريخ/الموضوع (archive_ai/focus.py)
     auto_rotate: bool = True         # اكتشاف الصفحات المقلوبة/المدوّرة وتصحيحها (archive_ai/orient.py)
     # تدوير يحدده المستخدم لكل صفحة {رقم الصفحة: 0|90|180|270} باتجاه عقارب الساعة؛ يتقدم على الآلي
     rotations: Dict[int, int] = field(default_factory=dict)
@@ -190,6 +191,12 @@ def _ocr_page(rgb, page_no, engine, opts):
         if extra:
             lines = extra + lines
             text = "\n".join(l.text for l in extra) + "\n" + text
+    if page_no == 1 and opts.focus_fields:
+        from .focus import refine
+        try:
+            lines, text, _ = refine(gray, engine, lines, text, opts.fix_numbers)
+        except Exception:
+            pass                      # القراءة المركّزة تحسين اختياري: لا تُفشل قراءة الصفحة
     return PageText(
         page_no=page_no, method="ocr", text=text, lines=lines,
         ocr_confidence=result.mean_conf, deskew_angle=angle, ocr_engine=engine.name,
