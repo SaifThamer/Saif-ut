@@ -192,7 +192,11 @@ def _ocr_page(rgb, page_no, engine, opts):
             lines = extra + lines
             text = "\n".join(l.text for l in extra) + "\n" + text
     if page_no == 1 and opts.focus_fields:
-        from .focus import refine
+        from .focus import refine, refine_letterhead
+        try:
+            lines, text, _ = refine_letterhead(gray, engine, lines, text)
+        except Exception:
+            pass
         try:
             lines, text, _ = refine(gray, engine, lines, text, opts.fix_numbers)
         except Exception:

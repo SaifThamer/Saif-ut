@@ -52,7 +52,7 @@ def _box(page, rect, html, font="naskh", bold=False, size=13, color="#000"):
                         css=css, archive=pymupdf.Archive(NOTO))
 
 
-def letter(rng, i):
+def letter(rng, i, boxed=False):
     font = ["naskh", "sans", "naskh", "kufi"][i % 4]
     layout = ["split", "inline", "digits_only", "split", "inline", "unlabeled"][i % 6]
     latin = rng.random() < 0.6
@@ -71,6 +71,9 @@ def letter(rng, i):
     doc = pymupdf.open()
     p = doc.new_page(width=595, height=842)
     hdr = f'{MINISTRIES[i % 4]}<br>{BODIES[(i // 2) % 4]}<br>{SECTIONS[(i // 3) % 4]}'
+    if boxed and i % 3 != 2:        # مستطيل رمادي خلف الترويسة كما في كثير من الكتب الرسمية الممسوحة
+        g = [0.72, 0.8, 0.86][i % 3]
+        p.draw_rect(pymupdf.Rect(322, 30, 578, 132), color=None, fill=(g, g, g))
     _box(p, (330, 36, 570, 128), f'<div dir="rtl">{hdr}</div>', font, True, 13)
     _box(p, (245, 36, 345, 60), '<div dir="rtl">جمهورية النموذج</div>', font, True, 12)
     p.draw_circle((295, 95), 26, color=(0.45, 0.45, 0.45), fill=(0.7, 0.7, 0.7))
@@ -136,18 +139,19 @@ def letter(rng, i):
     iso = f"{y}-{m:02d}-{d:02d}"
     truth = {"description": f"تخطيط {layout}، جودة {q}، خط {font}" + ("، رقم مختوم" if stamp else ""),
              "kind": "scan", "pages": 1, "synthetic": True,
-             "fields": {"document_number": number, "document_date": iso, "sender": None,
+             "fields": {"document_number": number, "document_date": iso,
+                        "sender": " - ".join([MINISTRIES[i % 4], BODIES[(i // 2) % 4], SECTIONS[(i // 3) % 4]]),
                         "recipient": recip, "subject": subj, "document_kind": None, "priority": None,
                         "attachments": None, "related_document": None, "language": "ar"}}
     return name, data, truth
 
 
-def build(out_dir, n=24, seed=7):
+def build(out_dir, n=24, seed=7, boxed=False):
     os.makedirs(out_dir, exist_ok=True)
     rng = np.random.default_rng(seed)
     gt = {}
     for i in range(n):
-        name, data, truth = letter(rng, i)
+        name, data, truth = letter(rng, i, boxed)
         with open(os.path.join(out_dir, name), "wb") as f:
             f.write(data)
         gt[name] = truth
@@ -161,5 +165,6 @@ if __name__ == "__main__":
     ap.add_argument("out_dir")
     ap.add_argument("--n", type=int, default=24)
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--boxed", action="store_true", help="مستطيل رمادي خلف الترويسة العربية")
     a = ap.parse_args()
-    print(len(build(a.out_dir, a.n, a.seed)), "عينة في", a.out_dir)
+    print(len(build(a.out_dir, a.n, a.seed, a.boxed)), "عينة في", a.out_dir)

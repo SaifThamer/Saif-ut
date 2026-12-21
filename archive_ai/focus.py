@@ -61,8 +61,13 @@ def quality(text, conf):
 
 def _field_bonus(kind, text):
     """تفضيل القراءة التي يظهر فيها الحقل سليماً (رقم بعد «العدد»، تاريخ صالح، «م/» واضحة)."""
-    if kind == "subj":
-        return 0.15 if re.match(r"^\s*(?:م|الموضوع)\s*/", text) else 0.0
+    if kind in ("subj", "to"):
+        mark = re.match(r"^\s*(?:م|الموضوع)\s*/", text) if kind == "subj" else TO_LINE.match(text)
+        # حرف أو رقم منفرد بين كلمات عربية («ا لمديريات ١ لنموذجية») علامة كلمة مقطّعة
+        toks = text.split()
+        split = sum(1 for j, w in enumerate(toks) if len(w) == 1 and w != "و" and re.match(r"[\u0621-\u064A٠-٩]", w)
+                    and 0 < j < len(toks) - 1)
+        return (0.15 if mark else 0.0) - 0.06 * split
     b = 0.0
     m = NUM_LABEL.search(text)
     if m:
@@ -299,6 +304,7 @@ def find_targets(lines, H, W):
         elif TO_LINE.match(t):
             if to_line is None:
                 to_line = (i, b)
+                out.append((i, b, "to"))
         elif not _AR.search(t) and GARBLED_NUM.match(t) and b[0] > W * 0.3 \
                 and (re.search(r"[/\-]", t) or len(re.findall(r"[\d٠-٩]", t)) >= 4):
             out.append((i, b, "numline"))       # تاريخ/رقم منفرد في الترويسة قُرئ مشوّهاً
@@ -317,6 +323,19 @@ def find_targets(lines, H, W):
         else:
             out.append((None, (int(W * 0.12), int(tb[3] + 0.1 * th), int(W * 0.88),
                                int(tb[3] + 1.25 * th)), "subj"))
+    if to_line is None:
+        # «الى /» قُرئت مشوّهة: السطر فوق الموضوع مباشرة (يُقبل فقط إن ظهرت «الى /» في القراءة المركّزة)
+        for si, sb, k in list(out):
+            if k != "subj" or si is None:
+                continue
+            sh = max(8, sb[3] - sb[1])
+            above = [(i, ln.bbox) for i, ln in enumerate(lines)
+                     if ln.bbox and i != si and sb[1] - 1.8 * sh < ln.bbox[1] < sb[1] - 0.3 * sh
+                     and _overlap_x(ln.bbox, sb) > 0]
+            if above:
+                i, b = max(above, key=lambda x: x[1][1])
+                out.append((i, b, "to"))
+            break
     return out[:MAX_TARGETS]
 
 
@@ -355,6 +374,8 @@ def refine(gray, engine, lines, text, fix_nums=True):
         q_old = quality(old.text, old.confidence) + _field_bonus(kind, old.text)
         if kind == "subj" and not (SUBJ_MARK.match(new) or SUBJ_MARK_END.search(new)):
             continue                          # لم تظهر «م/» في القراءة المركّزة: لا نخمّن
+        if kind == "to" and not TO_LINE.match(new):
+            continue                          # ولا «الى /»
         if _key(new) == _key(old.text):
             continue
         if kind == "numline" and not plausible_date(new) \
@@ -390,3 +411,133 @@ def _replace_line(text, old, new):
             return "\n".join(parts)
     pos = text.find(old)
     return text if pos < 0 else text[:pos] + new + text[pos + len(old):]
+
+
+# ---------------------------------------------------------------- الترويسة (الجهة المرسلة)
+LH_TOP = 0.20                  # الترويسة في أعلى خُمس الصفحة
+_ORG = re.compile(r"(?:^|\s)(?:ال)?(?:وزا[رز][ةه]|هي[ئأا][ةه]|دائر[ةه]|مدير[يب][ةه]|قسم|شعب[ةه]|وحد[ةه]|مكتب|"
+                  r"شرك[ةه]|مركز|ادار[ةه]|إدار[ةه]|محافظ[ةه]|جامع[ةه]|كلي[ةه]|مجلس|رئاس[ةه])(?:\s|$)")
+_STOP = re.compile(r"(?:الى|إلى)\s*[/:]|^\s*م\s*/")
+
+
+def letterhead_box(gray):
+    """
+    مستطيل كتلة الترويسة العربية في أعلى يمين الصفحة (اسم الوزارة والدائرة والقسم…)، أو None.
+    يُحدَّد من شكل الحبر: أسطر قصيرة متراصّة تبدأ من الحافة اليمنى ولا تتجاوز منتصف الصفحة،
+    فيُستبعد الشعار و«جمهورية العراق» في الوسط والترويسة الإنجليزية في اليسار.
+    """
+    H, W = gray.shape[:2]
+    top = gray[: int(H * LH_TOP)]
+    _, ink = cv2.threshold(top, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    k = cv2.getStructuringElement(cv2.MORPH_RECT, (max(9, W // 70), max(3, H // 600)))
+    merged = cv2.dilate(ink, k)
+    n, _, stats, _ = cv2.connectedComponentsWithStats(merged, 8)
+    rows = []
+    for x, y, w, h, area in stats[1:n]:
+        if h < H * 0.006 or w < W * 0.08 or h > H * 0.11 or (h > H * 0.045 and w < W * 0.15):
+            continue                       # نقاط وشعار وخطوط زخرفية (أسطر متقاربة قد تتصل كتلةً واحدة)
+        if x < W * 0.5 or x + w < W * 0.75:
+            continue                       # ليس في عمود اليمين
+        rows.append((y, x, w, h))
+    if not rows:
+        return None
+    rows.sort()
+    # الأسطر المتتالية من الأعلى (فجوة لا تتجاوز ٣ أضعاف ارتفاع السطر)
+    block = [rows[0]]
+    for r in rows[1:]:
+        py, _, _, ph = block[-1]
+        if r[0] - (py + ph) > 3 * min(max(ph, r[3]), H * 0.02):
+            break
+        block.append(r)
+    x0 = min(r[1] for r in block)
+    x1 = max(r[1] + r[2] for r in block)
+    y0 = min(r[0] for r in block)
+    y1 = max(r[0] + r[3] for r in block)
+    pad = int(H * 0.006)
+    return (max(0, x0 - pad), max(0, y0 - pad), min(W, x1 + pad), min(int(H * LH_TOP), y1 + pad))
+
+
+def _clean_head_line(t):
+    """بلا تشكيل، وبلا رموز أو حروف منفردة في طرفي السطر (أثر حافة الظل أو الزخرفة)."""
+    t = re.sub(r"[\u064B-\u0652\u0640]", "", t or "")
+    toks = t.split()
+    while toks and (len(toks[0]) <= 2 and toks[0] not in ("و",) and not re.fullmatch(r"[\d٠-٩]{2}", toks[0])):
+        toks.pop(0)
+    while toks and len(toks[-1]) <= 1:
+        toks.pop()
+    return " ".join(toks)
+
+
+def read_letterhead(gray, engine):
+    """قراءة كتلة الترويسة وحدها (Tesseract بوضع «كتلة نص» وبالعربية). يرجع [(نص، ثقة، bbox)] أو []."""
+    box = letterhead_box(gray)
+    if box is None:
+        return []
+    x0, y0, x1, y1 = box
+    crop = gray[y0:y1, x0:x1]
+    eng = _focus_engine(engine)
+    if hasattr(eng, "psm"):
+        eng.psm = 6
+    best, best_q = [], -9.0
+    for scale in (1, 2):
+        img = crop if scale == 1 else cv2.resize(crop, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
+        try:
+            res = eng.recognize(img)
+        except Exception:
+            continue
+        out = []
+        for l in res.lines:
+            t = _clean_head_line(l.text)
+            if not t:
+                continue
+            if _STOP.search(t) or NUM_LABEL.search(t) or DATE_LABEL.search(t):
+                break                      # انتهت أسطر الجهة (العدد/التاريخ تعالجها القراءة المركّزة)
+            b = l.bbox
+            bb = (x0 + b[0] / scale, y0 + b[1] / scale, x0 + b[2] / scale, y0 + b[3] / scale) if b else None
+            out.append((t, float(l.conf or 0.0), bb))
+        if not out:
+            continue
+        q = sum(quality(t, c) + 0.1 * bool(_ORG.search(t)) for t, c, _ in out) / len(out)
+        if q > best_q:
+            best, best_q = out, q
+    return best
+
+
+def refine_letterhead(gray, engine, lines, text):
+    """
+    يستبدل أسطر الترويسة العربية المشوّهة بقراءة الكتلة وحدها إن كانت أوضح. يرجع (lines, text, تغيّر؟).
+    لا يُدخل سطراً إلا إن كان عربياً واضحاً؛ ولا يحذف سطراً قديماً إلا إن وقع داخل الكتلة نفسها.
+    """
+    new = [(t, c, b) for t, c, b in read_letterhead(gray, engine)
+           if b and len(_AR.findall(t)) >= 0.7 * len(re.sub(r"[\s/\-.:،]", "", t)) and len(t) >= 4]
+    if not new:
+        return lines, text, False
+    bx0 = min(b[0] for _, _, b in new)
+    by0 = min(b[1] for _, _, b in new)
+    by1 = max(b[3] for _, _, b in new)
+
+    def inside(ln):
+        b = ln.bbox
+        if not b:
+            return False
+        cy, cx = (b[1] + b[3]) / 2, (b[0] + b[2]) / 2
+        return by0 <= cy <= by1 and cx >= bx0 - 0.02 * gray.shape[1]
+
+    old = [ln for ln in lines if inside(ln)]
+    def score(items):                     # متوسط لكل سطر: الوضوح مع تفضيل أسطر الجهات
+        return sum(quality(t, c) + 0.1 * bool(_ORG.search(t)) for t, c in items) / len(items)
+
+    q_new = score([(t, c) for t, c, _ in new])
+    q_old = score([(l.text, l.confidence) for l in old]) if old else -1.0
+    if [_key(l.text) for l in lines[:len(new)]] == [_key(t) for t, _, _ in new]:
+        return lines, text, False         # الترويسة مقروءة سليمة في أول الأسطر أصلاً
+    # تُقدَّم القراءة المعزولة إن لم تكن أضعف: ترتيبها في أول النص يمنع أسطر الشعار والظل المشوّهة
+    # من قطع قراءة الجهة؛ وتستبدل ما وقع داخل الكتلة نفسها فقط
+    if q_new < q_old - 0.03 or sum(bool(_ORG.search(t)) for t, _, _ in new) < 1:
+        return lines, text, False
+    keep = [ln for ln in lines if not inside(ln)]
+    for ln in old:
+        text = _replace_line(text, ln.text, "")
+    head = [TextLine(text=t, confidence=c, bbox=tuple(float(v) for v in b)) for t, c, b in new]
+    text = "\n".join(t for t, _, _ in new) + "\n" + "\n".join(p for p in text.split("\n") if p.strip())
+    return head + keep, text, True
