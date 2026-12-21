@@ -427,3 +427,23 @@ def test_rotated_copy_of_image(tmp_path):
         assert im.size == (20, 40)
     same = lx.rotated_copy(src, str(tmp_path / "c.png"), {})
     assert open(same, "rb").read() == open(src, "rb").read()
+
+
+def test_settings_vision_section_and_toggle_persist(qa):
+    import config
+    from PySide6.QtCore import QObject
+    app = QtWidgets.QApplication.instance()
+    w = qa.window
+    w.setProperty("page", "settings")
+    app.processEvents()
+    assert w.findChild(QObject, "visionSection") is not None
+    d = dict(qa.settings.data)
+    assert d["visionInstalled"] is False and d["useVision"] is False
+    assert w.findChild(QObject, "visionDownload").property("visible") is True
+    d["useVision"] = True
+    d["levels"] = {lv["key"]: lv["text"] for lv in d["levels"]}   # كما يرسلها نموذج الواجهة
+    assert qa.settings.save(d)
+    assert config.load_config()["use_vision"] is True
+    from archive_ai import pipeline
+    assert pipeline.EngineSettings.from_config(config.load_config()).use_vision is True
+    assert qa.errors == []

@@ -17,6 +17,7 @@ from typing import Callable, Dict, List, Optional
 from .arabic import normalize_for_search
 from .extract import ExtractionOutcome, extract_fields
 from .llm import OllamaClient
+from .vision import VISION_MODEL
 from .ocr import TesseractEngine
 from .reader import ReaderOptions, read_document
 from .heuristics import extract_heuristic, merge
@@ -38,6 +39,9 @@ class EngineSettings:
     ocr_langs: str = "ara+eng"
     read_mode: str = "auto"
     use_llm: bool = False             # الافتراضي: الاستخراج السريع بالقواعد فقط
+    # القراءة البصرية المعمّقة للكتب الصعبة فقط (انظر archive_ai/vision.py)
+    use_vision: bool = False
+    vision_model: str = VISION_MODEL
     # محرك القراءة الضوئية: tesseract (المرفق) | windows (المدمج في ويندوز) | auto (ويندوز إن توفر)
     ocr_engine: str = "tesseract"
     auto_rotate: bool = True          # تصحيح الصفحات المقلوبة/المدوّرة آلياً
@@ -52,6 +56,8 @@ class EngineSettings:
         return cls(model=cfg.get("local_model") or DEFAULT_LOCAL_MODEL,
                    ollama_url=cfg.get("ollama_url") or DEFAULT_OLLAMA_URL,
                    own_org_names=names, use_llm=bool(cfg.get("use_local_llm")),
+                   use_vision=bool(cfg.get("use_vision")),
+                   vision_model=cfg.get("vision_model") or VISION_MODEL,
                    tesseract_cmd=cfg.get("tesseract_cmd") or None,
                    tessdata_dir=cfg.get("tessdata_dir") or None,
                    ocr_engine=cfg.get("ocr_engine") or "tesseract",
@@ -125,6 +131,34 @@ def _model_present(client, model):
     return model in names or (":" not in model and model + ":latest" in names)
 
 
+def _vision_pass(path, doc, review, settings, warnings, report, cancel_event=None):
+    """القراءة البصرية المعمّقة لما تركته القراءة الأساسية فارغاً أو مشكوكاً فيه (انظر vision.py)."""
+    from . import vision
+    need = vision.needs_vision(review)
+    if not need or (cancel_event is not None and cancel_event.is_set()):
+        return
+    client = OllamaClient(settings.ollama_url, timeout=900)
+    if not client.is_available():
+        warnings.append("القراءة البصرية المعمّقة مفعّلة لكن خدمة النموذج المحلي لا تعمل؛ "
+                        "اكتفى البرنامج بالقراءة الأساسية.")
+        return
+    if not _model_present(client, settings.vision_model):
+        warnings.append(f"نموذج القراءة البصرية «{settings.vision_model}» غير مثبت؛ نزّله من الإعدادات.")
+        return
+    report("vision", 0, 1, "قراءة بصرية معمّقة لأعلى الكتاب (قد تستغرق دقيقة أو أكثر)")
+    try:
+        png = vision.header_png(path, getattr(doc.pages[0], "rotation", 0) or 0)
+        text = vision.transcribe(client, settings.vision_model, png)
+        changed = vision.apply(review, text, need)
+    except Exception as e:
+        warnings.append(f"تعذّرت القراءة البصرية المعمّقة: {e}")
+        return
+    if changed:
+        warnings.append("أُكملت أو اقتُرحت بالقراءة البصرية المعمّقة (راجعها): " + "، ".join(
+            {"document_number": "رقم الكتاب", "document_date": "التاريخ", "sender": "الجهة",
+             "recipient": "الى", "subject": "عنوان الكتاب"}.get(f, f) for f in changed))
+
+
 def analyze(path, settings: EngineSettings, existing=(), progress: Optional[Callable] = None,
             cancel_event: Optional[threading.Event] = None, client=None) -> AnalysisResult:
     """progress(stage, current, total, message)"""
@@ -174,6 +208,8 @@ def analyze(path, settings: EngineSettings, existing=(), progress: Optional[Call
 
     report("validate", 0, 1, "التحقق من الحقول")
     review = review_extraction(ext, doc, settings.own_org_names)
+    if settings.use_vision and doc.pages:
+        _vision_pass(path, doc, review, settings, warnings, report, cancel_event)
     review.duplicates = find_duplicates(sha, review, normalize_for_search(text), existing)
     review.warnings.extend(warnings)
     report("done", 1, 1, "اكتمل")

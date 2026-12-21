@@ -97,6 +97,17 @@ class OllamaRuntime:
         self.proc = None
 
 
+_SHARED = {}
+
+
+def shared(base_dir):
+    """نسخة واحدة للبرنامج كله: من يشغّل الخادم (البدء أو الإعدادات) يوقفه البرنامج عند الإغلاق."""
+    key = os.path.abspath(base_dir)
+    if key not in _SHARED:
+        _SHARED[key] = OllamaRuntime(base_dir)
+    return _SHARED[key]
+
+
 def install_bundled_pack(base_dir, models=None, progress=None):
     """إن وُجد مجلد model_pack بجانب البرنامج ولم يكن نموذجه مثبتاً: يتحقق منه ويثبته.
     يرجع اسم النموذج المثبت أو None."""

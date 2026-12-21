@@ -12,6 +12,7 @@ PageBase {
         engine.currentIndex = Math.max(0, engine.indexOfValue(d.ocrEngine))
         own.text = d.ownNames || ""
         llm.checked = !!d.useLlm
+        vis.checked = !!d.useVision
         localModel.text = d.localModel || ""
         ministry.text = d.defaultMinistry || ""
         for (var i = 0; i < levelRep.count; i++) levelRep.itemAt(i).area.text = d.levels[i].text
@@ -22,6 +23,7 @@ PageBase {
         var lv = {}
         for (var i = 0; i < levelRep.count; i++) lv[d.levels[i].key] = levelRep.itemAt(i).area.text
         Settings.save({"ocrEngine": engine.currentValue, "ownNames": own.text, "useLlm": llm.checked,
+                       "useVision": vis.checked,
                        "localModel": localModel.text, "levels": lv, "defaultMinistry": ministry.text,
                        "apiKey": apiKey.text, "model": aiModel.currentValue || d.model})
     }
@@ -137,6 +139,46 @@ PageBase {
             }
 
             Section {
+                objectName: "visionSection"
+                heading: "القراءة البصرية المعمّقة (للكتب الصعبة)"; iconName: "eye"
+                Txt { text: "نموذج رؤية محلي (" + (sp.d.visionModel || "") + ") يقرأ صورة أعلى الكتاب كما يقرؤها الإنسان. "
+                          + "يُستدعى فقط حين تترك القراءة الأساسية رقم الكتاب أو تاريخه أو الجهة أو «الى» أو «م/» فارغاً أو غير صالح، "
+                          + "فيملأ الفارغ ويقترح البديل للرقم، وكل ما يملؤه يُعلَّم «راجعها». الكتب الواضحة تبقى سريعة؛ "
+                          + "الكتاب الصعب يستغرق نحو دقيقة ونصف على معالج بأربع أنوية."
+                      wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true; size: 13 }
+                RowLayout {
+                    spacing: 10
+                    Rectangle { width: 10; height: 10; radius: 5
+                                color: sp.d.visionInstalled ? Theme.ok : Theme.empty }
+                    Txt { Layout.fillWidth: true; size: 13; wrapMode: Text.Wrap; elide: Text.ElideNone
+                          text: (sp.d.visionInstalled ? "النموذج مثبت على هذا الجهاز." : "النموذج غير مثبت بعد.")
+                                + (sp.d.ramGb ? "  ذاكرة الجهاز: " + sp.d.ramGb + " GB" : "")
+                                + (!sp.d.ramOk ? " — أقل من " + sp.d.minRam + " GB الموصى بها: قد يبطئ الجهاز كثيراً أو يتوقف." : "") }
+                }
+                Toggle { id: vis; objectName: "visionToggle"; Layout.fillWidth: true
+                         enabled: !!sp.d.visionInstalled || checked
+                         text: "تفعيل القراءة البصرية المعمّقة للكتب الصعبة" }
+                RowLayout {
+                    spacing: 12
+                    Btn { objectName: "visionDownload"; visible: !sp.d.visionInstalled; kind: "primary"
+                          text: "تنزيل النموذج (6.2 GB، مرة واحدة)"; iconName: "download"
+                          enabled: !Settings.visionStatus.busy; onClicked: confirmDl.open() }
+                    Btn { visible: !sp.d.visionInstalled; text: "تثبيت من مجلد حزمة (USB)…"; iconName: "folder"
+                          enabled: !Settings.packStatus.busy && !Settings.visionStatus.busy
+                          onClicked: Settings.installPack() }
+                    Btn { visible: !!sp.d.visionInstalled; text: "حفظ النموذج حزمةً لنقله لبقية الأجهزة…"; iconName: "folder"
+                          enabled: !Settings.visionStatus.busy; onClicked: Settings.exportVision() }
+                    BusyIndicator { visible: !!Settings.visionStatus.busy || !!Settings.packStatus.busy; running: visible
+                                    implicitWidth: 28; implicitHeight: 28 }
+                    Txt { text: Settings.visionStatus.text || Settings.packStatus.text || ""; soft: true; size: 12.5
+                          Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone }
+                }
+                Txt { text: "التنزيل هو الاتصال الوحيد بالإنترنت ويجلب ملف النموذج فقط من مكتبة Ollama الرسمية؛ لا يُرسل أي كتاب أو نص. "
+                          + "بعده يعمل كل شيء على هذا الجهاز (127.0.0.1). للأجهزة غير المتصلة: احفظ الحزمة على USB من جهاز نزّل النموذج، ثم «تثبيت من مجلد حزمة»."
+                      soft: true; size: 12.5; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true }
+            }
+
+            Section {
                 heading: "استخراج الحقول"; iconName: "cpu"
                 RowLayout {
                     spacing: 12
@@ -205,6 +247,17 @@ PageBase {
         message: "سيطلب ويندوز صلاحية المسؤول، ثم يُنزّل حزمة القراءة الضوئية العربية من تحديثات ويندوز (Microsoft) مرة واحدة — قد يستغرق ذلك عدة دقائق.\nلا يُرسل أي كتاب أو نص من البرنامج؛ بعد التفعيل تعمل القراءة دون إنترنت.\nعند انتهاء النافذة السوداء اضغط «تحديث الحالة». متابعة؟"
         acceptText: "متابعة"
         onAccepted: Settings.enableWindowsOcr()
+    }
+    Modal {
+        id: confirmDl
+        title: "تنزيل نموذج القراءة البصرية"
+        iconName: "download"
+        message: "سيُنزَّل ملف النموذج (" + (sp.d.visionModel || "") + "، نحو 6.2 GB) مرة واحدة من مكتبة Ollama الرسمية إلى مجلد بيانات البرنامج. "
+                 + "يحتاج إنترنت لهذه الخطوة فقط، ولا يُرسل أي كتاب أو نص.\n"
+                 + (sp.d.ramOk ? "" : "تنبيه: ذاكرة هذا الجهاز " + sp.d.ramGb + " GB وهي أقل من " + sp.d.minRam + " GB الموصى بها.\n")
+                 + "متابعة؟"
+        acceptText: "تنزيل"
+        onAccepted: Settings.downloadVision()
     }
     CompareWindow { id: compareWin }
 }

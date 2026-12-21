@@ -10,7 +10,7 @@
 import os
 import uuid
 
-from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
+from PySide6.QtCore import Property, QObject, QThread, QUrl, Signal, Slot
 from PySide6.QtQml import QQmlPropertyMap
 from PySide6.QtWidgets import QFileDialog
 
@@ -1127,6 +1127,49 @@ class BackupBridge(QObject):
 
 
 # ============================================================================ الإعدادات
+def _ensure_ollama_async():
+    """تشغيل الخادم المحلي في الخلفية بعد تفعيل نموذج (لا يحجب الواجهة)."""
+    import threading
+    from archive_ai import ollama_runtime
+
+    def go():
+        try:
+            ollama_runtime.shared(pipeline.app_base_dir()).ensure_running()
+        except Exception:
+            pass
+    threading.Thread(target=go, daemon=True).start()
+
+
+class _VisionJob(QThread):
+    """تنزيل نموذج القراءة البصرية (pull) أو حفظه حزمةً في مجلد (export) خارج خيط الواجهة."""
+    progress = Signal(str)
+    finished_ok = Signal(str)
+    failed = Signal(str)
+
+    def __init__(self, kind, model, out_dir=None):
+        super().__init__()
+        self.kind, self.model, self.out_dir = kind, model, out_dir
+
+    def run(self):
+        from archive_ai import model_pack, ollama_runtime, vision
+        try:
+            rt = ollama_runtime.shared(pipeline.app_base_dir())
+            if self.kind == "pull":
+                self.progress.emit("تشغيل الخادم المحلي…")
+                if not rt.ensure_running():
+                    raise RuntimeError("تعذر تشغيل خادم النموذج المحلي (Ollama) المرفق بالبرنامج.")
+                vision.pull_model(rt.client, self.model, progress=self.progress.emit)
+                self.finished_ok.emit(f"✔ نُزّل النموذج {self.model} وفُعّلت القراءة البصرية المعمّقة.")
+            else:
+                ver = rt.client.version() if rt.client.is_available() else None
+                meta = model_pack.create_pack(rt.models, self.model, self.out_dir, ollama_version=ver,
+                                              note="القراءة البصرية المعمّقة", progress=self.progress.emit)
+                self.finished_ok.emit(f"✔ حُفظت الحزمة ({meta['total_bytes'] / 1e9:.1f} GB) في: {self.out_dir}"
+                                      " — انسخ المجلد إلى بقية الأجهزة وثبّته من الإعدادات.")
+        except Exception as e:
+            self.failed.emit(str(e))
+
+
 class SettingsBridge(QObject):
     changed = Signal()
     winChanged = Signal()
@@ -1143,12 +1186,16 @@ class SettingsBridge(QObject):
         self._cmp = {"busy": False, "status": "", "note": "", "rows": []}
         self._pack_worker = None
         self._cmp_worker = None
+        self._vision = {"busy": False, "text": ""}
+        self._vision_job = None
         self.reload()
 
     data = Property("QVariantMap", lambda self: self._data, notify=changed)
     winStatus = Property("QVariantMap", lambda self: self._win, notify=winChanged)
     packStatus = Property("QVariantMap", lambda self: self._pack, notify=packChanged)
     compare = Property("QVariantMap", lambda self: self._cmp, notify=compareChanged)
+    visionChanged = Signal()
+    visionStatus = Property("QVariantMap", lambda self: self._vision, notify=visionChanged)
 
     @Slot()
     def reload(self):
@@ -1174,6 +1221,7 @@ class SettingsBridge(QObject):
             "aiModels": [{"key": k, "text": v} for k, v in AI_MODELS],
             "isWindows": os.name == "nt",
         }
+        self._data.update(self._vision_info(cfg))
         self.changed.emit()
         self.refreshWin()
 
@@ -1193,6 +1241,7 @@ class SettingsBridge(QObject):
             "own_org_names": [n.strip() for n in str(d.get("ownNames") or "").splitlines() if n.strip()],
             "local_model": str(d.get("localModel") or "").strip(),
             "use_local_llm": bool(d.get("useLlm")),
+            "use_vision": bool(d.get("useVision")),
             "ocr_engine": d.get("ocrEngine") or "auto",
             "org_units": levels,
             "default_ministry": " ".join(str(d.get("defaultMinistry") or "").split()) or ou.DEFAULT_MINISTRY,
@@ -1228,6 +1277,60 @@ class SettingsBridge(QObject):
             self.app.notify.emit("warn", "لم يبدأ التفعيل", err + "\n\n" + windows_ocr_status()[1])
         return bool(started)
 
+    # ---------------- القراءة البصرية المعمّقة
+    def _vision_info(self, cfg):
+        from archive_ai import model_pack, ollama_runtime, vision
+        model = cfg.get("vision_model") or vision.VISION_MODEL
+        try:
+            installed = bool(model_pack.verify_installed(ollama_runtime.models_dir(), model)[0])
+        except Exception:
+            installed = False
+        ram = vision.total_ram_gb()
+        return {"useVision": bool(cfg.get("use_vision")), "visionModel": model,
+                "visionInstalled": installed, "ramGb": round(ram, 1) if ram else 0,
+                "ramOk": ram is None or ram >= vision.MIN_RAM_GB - 0.5, "minRam": vision.MIN_RAM_GB}
+
+    def _set_vision(self, busy, text):
+        self._vision = {"busy": busy, "text": text}
+        self.visionChanged.emit()
+
+    def _start_vision_job(self, job):
+        self._vision_job = job
+        job.progress.connect(lambda t: self._set_vision(True, t))
+        job.finished_ok.connect(self._vision_done)
+        job.failed.connect(lambda m: (self._set_vision(False, ""),
+                                      self.app.notify.emit("bad", "تعذّرت العملية", m)))
+        job.start()
+
+    @Slot()
+    def downloadVision(self):
+        """تنزيل النموذج مرة واحدة (يحتاج الإنترنت لهذه الخطوة فقط؛ لا يُرسل أي كتاب)."""
+        if self._vision.get("busy"):
+            return
+        self._set_vision(True, "بدء التنزيل…")
+        self._start_vision_job(_VisionJob("pull", self._data.get("visionModel")))
+
+    @Slot()
+    def exportVision(self):
+        if self._vision.get("busy") or not self._data.get("visionInstalled"):
+            return
+        folder = QFileDialog.getExistingDirectory(None, "اختر مجلداً فارغاً لحفظ حزمة النموذج (مثل قرص USB)")
+        if not folder:
+            return
+        out = os.path.join(folder, "model_pack")
+        self._set_vision(True, "حفظ الحزمة…")
+        self._start_vision_job(_VisionJob("export", self._data.get("visionModel"), out))
+
+    def _vision_done(self, msg):
+        if "نُزّل" in msg:
+            cfg = self.app.load_config()
+            cfg["use_vision"] = True
+            cfg.setdefault("vision_model", self._data.get("visionModel"))
+            self.app.save_config(cfg)
+            _ensure_ollama_async()
+        self._set_vision(False, msg)
+        self.reload()
+
     # ---------------- حزمة النموذج
     @Slot()
     def installPack(self):
@@ -1255,6 +1358,13 @@ class SettingsBridge(QObject):
     def _pack_done(self, model):
         self._set_pack(False, f"✔ ثُبّت النموذج {model} وتم التحقق من بصمات جميع ملفاته.")
         cfg = self.app.load_config()
+        if "-vl" in model:                    # نموذج رؤية: القراءة البصرية المعمّقة لا الاستخراج النصي
+            cfg["vision_model"] = model
+            cfg["use_vision"] = True
+            self.app.save_config(cfg)
+            _ensure_ollama_async()
+            self.reload()
+            return
         if not (cfg.get("local_model") or "").strip():
             cfg["local_model"] = model
         cfg["use_local_llm"] = True

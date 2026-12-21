@@ -106,7 +106,8 @@ def _start_ollama(ollama):
             app_config.save_config(cfg)
     except Exception as e:
         print("تعذر تثبيت حزمة النموذج المرفقة:", e, file=sys.stderr)
-    if not app_config.load_config().get("use_local_llm"):
+    cfg = app_config.load_config()
+    if not (cfg.get("use_local_llm") or cfg.get("use_vision")):
         return
     try:
         ollama.ensure_running()
@@ -118,7 +119,7 @@ def run(app):
     qa = QmlApp(app)
     if qa.window is None:
         raise RuntimeError("تعذر تحميل الواجهة:\n" + "\n".join(qa.errors))
-    ollama = ollama_runtime.OllamaRuntime(ai_pipeline.app_base_dir())
+    ollama = ollama_runtime.shared(ai_pipeline.app_base_dir())
     threading.Thread(target=_start_ollama, args=(ollama,), daemon=True).start()
     app.aboutToQuit.connect(lambda: _safe_stop(ollama))
     app.aboutToQuit.connect(qa.close)

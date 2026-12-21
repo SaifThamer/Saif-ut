@@ -39,24 +39,28 @@ def main():
     ap.add_argument("--out")
     ap.add_argument("--json")
     ap.add_argument("--fields", help="قياس هذه الحقول فقط (مفصولة بفواصل)، مثل document_number,subject")
+    ap.add_argument("--vision", action="store_true", help="تفعيل القراءة البصرية المعمّقة (Ollama محلي)")
     a = ap.parse_args()
     only = [f.strip() for f in a.fields.split(",")] if a.fields else None
 
     with open(os.path.join(a.samples_dir, "ground_truth.json"), encoding="utf-8") as f:
         gt = json.load(f)
     s = pipeline.EngineSettings(ocr_engine=a.engine, tessdata_dir=a.tessdata_dir,
-                                tesseract_cmd=a.tesseract_cmd)
+                                tesseract_cmd=a.tesseract_cmd, use_vision=a.vision)
     eng, warns = pipeline.make_ocr_engine(s)
     if warns and a.engine == "windows":
         sys.exit("المحرك المطلوب غير متاح: " + " | ".join(warns))
 
-    rows, per_field = [], {f: [0, 0] for f in (only or FIELDS)}
+    rows, per_field, by_sug = [], {f: [0, 0] for f in (only or FIELDS)}, {}
     for name in sorted(gt):
         t0 = time.time()
         r = pipeline.analyze(os.path.join(a.samples_dir, name), s)
         sec = time.time() - t0
         pred = {k: fr.value for k, fr in r.review.fields.items()}
         sc = score_case(pred, truth_of(gt[name]))
+        # الحقول الخاطئة التي يصححها اقتراح «اعتماد: …» المعروض بجانبها (يحتاج نقرة من المستخدم)
+        alt = {k: (fr.suggestion if fr.suggestion else fr.value) for k, fr in r.review.fields.items()}
+        sc_alt = score_case(alt, truth_of(gt[name]))
         if only:
             sc = {f: v for f, v in sc.items() if f in only}
         ok = sum(v["ok"] for v in sc.values())
@@ -64,6 +68,8 @@ def main():
         for f, v in sc.items():
             per_field[f][0] += 1
             per_field[f][1] += v["ok"]
+            if not v["ok"] and sc_alt[f]["ok"]:
+                by_sug[f] = by_sug.get(f, 0) + 1
         methods = ",".join(sorted({p.method for p in r.doc.pages}))
         rows.append({"file": name, "method": methods, "ok": ok, "total": len(sc), "invented": inv,
                      "seconds": round(sec, 1),
@@ -80,6 +86,9 @@ def main():
                  f"{sum(r['invented'] for r in rows)} | {sum(r['seconds'] for r in rows):.0f} |")
     lines += ["", "| الحقل | صحيح |", "|---|---|"]
     lines += [f"| {f} | {v[1]}/{v[0]} |" for f, v in per_field.items()]
+    if by_sug:
+        lines += ["", "يصححها زر «اعتماد» (الاقتراح المعروض): " +
+                  "، ".join(f"{f}: {n}" for f, n in by_sug.items()) + f" — المجموع {sum(by_sug.values())}"]
     lines += ["", "<details><summary>الأخطاء</summary>", ""]
     for r in rows:
         for f, (p, t) in r["wrong"].items():

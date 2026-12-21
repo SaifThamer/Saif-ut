@@ -66,9 +66,19 @@ def run(out_path):
 
     def imports():
         import cv2, numpy, pydantic, pymupdf          # noqa: F401
-        from archive_ai import __version__
+        from archive_ai import __version__, vision
+        from PIL import Image
+        import io
+        img = Image.new("RGB", (600, 900), "white")
+        p = os.path.join(work, "vision_probe.png")
+        img.save(p)
+        crop = Image.open(io.BytesIO(vision.header_png(p)))       # قصّ أعلى الكتاب للقراءة البصرية
+        if crop.width != vision.IMAGE_WIDTH:
+            raise RuntimeError("قصّ صورة القراءة البصرية غير صحيح")
+        ram = vision.total_ram_gb()
         return {"archive_ai": __version__, "pymupdf": pymupdf.VersionBind,
-                "opencv": cv2.__version__, "numpy": numpy.__version__}
+                "opencv": cv2.__version__, "numpy": numpy.__version__,
+                "vision_model": vision.VISION_MODEL, "ram_gb": round(ram, 1) if ram else None}
     _check(report, "imports", imports)
 
     def ocr():
