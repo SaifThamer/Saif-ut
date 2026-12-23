@@ -9,13 +9,14 @@ import os
 import shutil
 from datetime import datetime
 
-DB_NAME = "archive.db"
+import paths
+
+DB_NAME = paths.DB_NAME
 
 
 def get_db_path():
-    """يرجع مسار قاعدة البيانات بجانب البرنامج"""
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    return os.path.join(base_dir, DB_NAME)
+    """يرجع مسار قاعدة البيانات في مجلد بيانات المستخدم الدائم (انظر paths.py)"""
+    return paths.get_db_path()
 
 
 class Database:
@@ -46,6 +47,10 @@ class Database:
         """)
         conn.commit()
         conn.close()
+        # قاعدة قديمة أو من برنامج آخر قد تحوي جدول letters (أو Letters) بأعمدة ناقصة:
+        # تُضاف الناقصة فقط بعد نسخة احتياطية (لا حذف ولا تعديل لأي بيانات)
+        from archive_ai.store import ensure_letters_table
+        ensure_letters_table(self.db_path)
 
     # ---------------- CRUD ----------------
 

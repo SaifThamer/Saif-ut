@@ -1,0 +1,17 @@
+# اعتماديات محرك القراءة الذكية (archive_ai) — الإصدارات التي اختُبرت فعلياً في المرحلة 2
+# (Python 3.13 على Linux؛ سيُعاد التحقق على Windows/Python 3.11 في مرحلة النشر)
+PyMuPDF==2.3          # ترخيص AGPL-3.0 — راجع docs/PHASE1_AUDIT_AR.md قبل أي توزيع تجاري
+opencv-python-headless==5.1.0.95
+onnxruntime==1.32.0   # MIT — تشغيل نموذج الأرقام الهندية محلياً على المعالج (archive_ai/numfix.py)
+numpy==2.5.5
+Pillow==13.0.0
+pydantic==2.14.4
+
+# برنامج خارجي (ليس حزمة pip): Tesseract OCR 5.x + نماذج tessdata_best (انظر models/MANIFEST.json)
+
+# للتطوير والاختبار فقط
+pytest==9.2.0
+
+# اختياري — غير مفعّل افتراضياً (أبطأ ~10× ولم يتفوق في القياس؛ انظر تقرير المرحلة 2):
+# paddleocr==3.8.0
+# paddlepaddle==3.3.1

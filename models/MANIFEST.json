@@ -1,0 +1,223 @@
+{
+  "_note": "نماذج OCR المعتمدة. الملفات نفسها لا تُحفظ في المستودع؛ تُنزَّل مرة واحدة وتوزَّع مع البرنامج. يجب مطابقة sha256 قبل الاستخدام.",
+  "ocr": {
+    "default_engine": "tesseract",
+    "tesseract": {
+      "tested_version": "5.3.4",
+      "languages": "ara+eng",
+      "models": [
+        {
+          "file": "ara.traineddata",
+          "variant": "tessdata_best",
+          "source": "https://github.com/tesseract-ocr/tessdata_best @ e12c65a9",
+          "sha256": "ab9d157d8e38ca00e7e39c7d5363a5239e053f5b0dbdb3167dde9d8124335896",
+          "size_bytes": 12603724,
+          "license": "Apache-2.0",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/e12c65a915945e4c28e237a9b52bc4a8f39a0cec/ara.traineddata"
+        },
+        {
+          "file": "eng.traineddata",
+          "variant": "tessdata_best",
+          "source": "https://github.com/tesseract-ocr/tessdata_best @ e12c65a9",
+          "sha256": "8280aed0782fe27257a68ea10fe7ef324ca0f8d85bd2fd145d1c2b560bcb66ba",
+          "size_bytes": 15400601,
+          "license": "Apache-2.0",
+          "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/e12c65a915945e4c28e237a9b52bc4a8f39a0cec/eng.traineddata"
+        }
+      ]
+    },
+    "paddleocr_optional": {
+      "status": "مُختبر، غير مفعّل افتراضياً",
+      "tested_versions": {
+        "paddleocr": "3.8.0",
+        "paddlepaddle": "3.3.1"
+      },
+      "models": [
+        {
+          "name": "PP-OCRv5_server_det",
+          "source": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv5_server_det_infer.tar",
+          "sha256_tar": "22a33e0ba6a21425ea4192da03bf4395c9a0c67902bd924b7328fc859073045d",
+          "license": "Apache-2.0"
+        },
+        {
+          "name": "PP-OCRv5_mobile_det",
+          "source": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv5_mobile_det_infer.tar",
+          "sha256_tar": "50446e5d01ac2a73d5319c89513281f6578414c888c602f9af13f93feefffc58",
+          "license": "Apache-2.0"
+        },
+        {
+          "name": "arabic_PP-OCRv5_mobile_rec",
+          "source": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/arabic_PP-OCRv5_mobile_rec_infer.tar",
+          "sha256_tar": "a25c1f96cd0cda485b942851b5afb4a95bc4041a56c295bb4439190d53ee0a14",
+          "license": "Apache-2.0"
+        }
+      ]
+    },
+    "numeral_reader": {
+      "_note": "يعيد قراءة الأرقام الهندية التي يشوّهها Tesseract في الكتب الممسوحة (archive_ai/numfix.py). الملفات محفوظة في المستودع (models/ocr) وتُرفق مع البرنامج؛ تعمل عبر onnxruntime على المعالج دون أي اتصال.",
+      "status": "مفعّل افتراضياً",
+      "source_model": "arabic_PP-OCRv5_mobile_rec",
+      "source": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/arabic_PP-OCRv5_mobile_rec_infer.tar",
+      "sha256_tar": "a25c1f96cd0cda485b942851b5afb4a95bc4041a56c295bb4439190d53ee0a14",
+      "license": "Apache-2.0",
+      "conversion": "paddle2onnx 2.0.1 (paddlepaddle 3.3.1, Python 3.12): paddle2onnx --model_dir <tar> --model_filename inference.json --params_filename inference.pdiparams --save_file arabic_rec.onnx --opset_version 14",
+      "files": [
+        {
+          "file": "models/ocr/arabic_rec.onnx",
+          "sha256": "3183bd98ebb8fca65479180412c5fe39b16c3e1e8e0ce0a08e575349c07c6cd5",
+          "size_bytes": 7981412
+        },
+        {
+          "file": "models/ocr/arabic_dict.txt",
+          "sha256": "7f92f7dbb9b75a4787a83bfb4f6d14a8ab515525130c9d40a9036f61cf6999e9",
+          "note": "PostProcess.character_dict من inference.yml (747 محرفاً)"
+        }
+      ],
+      "runtime": "onnxruntime 1.32.0 (CPU فقط، MIT)؛ احتياطياً cv2.dnn — انهار في نسخة ويندوز المبنية بـ OpenCV 5.1",
+      "measured": {
+        "samples": "12 عينة اصطناعية (tools/eval_fields.py)",
+        "fields_correct_before": 83,
+        "fields_correct_after": 92,
+        "fields_total": 108
+      }
+    }
+  },
+  "windows_runtime": {
+    "_note": "تُنزَّل أثناء بناء نسخة ويندوز وتُطابق بصمتها قبل الاستخدام (tools/fetch_windows_runtime.py).",
+    "tesseract": {
+      "version": "5.4.0.20240606",
+      "build": "UB-Mannheim (Windows x64)",
+      "url": "https://github.com/UB-Mannheim/tesseract/releases/download/v5.4.0.20240606/tesseract-ocr-w64-setup-5.4.0.20240606.exe",
+      "sha256": "c885fff6998e0608ba4bb8ab51436e1c6775c2bafc2559a19b423e18678b60c9",
+      "size_bytes": 50175248,
+      "license": "Apache-2.0",
+      "note": "اختُبرت الدقة على Linux بالإصدار 5.3.4؛ نسخة ويندوز 5.4.0 يجب إعادة قياسها على عينات حقيقية",
+      "extract": "7-Zip (دون تشغيل المثبت)",
+      "keep_files": [
+        "tesseract.exe",
+        "libarchive-13.dll",
+        "libb2-1.dll",
+        "libbz2-1.dll",
+        "libcrypto-3-x64.dll",
+        "libdeflate.dll",
+        "libexpat-1.dll",
+        "libgcc_s_seh-1.dll",
+        "libgif-7.dll",
+        "libiconv-2.dll",
+        "libjbig-0.dll",
+        "libjpeg-8.dll",
+        "libleptonica-6.dll",
+        "libLerc.dll",
+        "liblz4.dll",
+        "liblzma-5.dll",
+        "libopenjp2-7.dll",
+        "libpng16-16.dll",
+        "libsharpyuv-0.dll",
+        "libstdc++-6.dll",
+        "libtesseract-5.dll",
+        "libtiff-6.dll",
+        "libwebp-7.dll",
+        "libwebpmux-3.dll",
+        "libwinpthread-1.dll",
+        "libzstd.dll",
+        "zlib1.dll",
+        "doc/LICENSE",
+        "doc/AUTHORS"
+      ],
+      "keep_dirs": [
+        "tessdata/configs"
+      ],
+      "note_deps": "قائمة DLL هي الإغلاق التبعي لـ tesseract.exe محسوباً من جداول الاستيراد (objdump) لهذا الإصدار تحديداً؛ لا تتضمن مكتبة شبكة."
+    },
+    "ollama": {
+      "version": "0.40.24",
+      "url": "https://github.com/ollama/ollama/releases/download/v0.40.24/ollama-windows-amd64.zip",
+      "sha256": "facd06d85ff7375a14e8f32a0b32295357a8325500090b7768ab3d3b05dbda7d",
+      "size_bytes": 1784363396,
+      "license": "MIT",
+      "cpu_only_exclude": [
+        "lib/ollama/cuda_v12/",
+        "lib/ollama/cuda_v13/"
+      ],
+      "note": "مكتبات CUDA تمثل ~2.3GB غير مضغوطة؛ تُستبعد في النسخة الافتراضية (CPU + Vulkan) فيصبح الحجم ~100MB"
+    }
+  },
+  "llm": {
+    "_note": "النماذج تُوزَّع كحزم model_pack (tools/make_model_pack.py) ويُتحقق من بصمة كل ملف عند التثبيت. القياسات على عينات اصطناعية، 4 أنوية CPU بلا GPU — انظر docs/PHASE3_LLM_REPORT_AR.md",
+    "runtime": "Ollama 0.40.24",
+    "default": "qwen2.5:7b",
+    "low_memory": "qwen3.5:4b",
+    "models": [
+      {
+        "model": "qwen2.5:7b",
+        "manifest_sha256": "156bcbf71df68f7a6581fb4ab306ed921b8114d82b6eaeab5c0442785ea9b4c3",
+        "weights_digest": "sha256:2bada8a7450677000f678be90653b85d364de7db25eb5ea54136ada5f3933730",
+        "total_bytes": 4683088190,
+        "license": "Apache-2.0",
+        "role": "الافتراضي",
+        "measured": {
+          "field_accuracy_pct": 86,
+          "silent_error_pct": 2,
+          "seconds_per_doc_cpu4": 40,
+          "ram_gb": 5.18
+        }
+      },
+      {
+        "model": "qwen3.5:4b",
+        "manifest_sha256": "e0b8c85c75aad2573ff49bec177ebb1013772fba665a53d64c04266439a2222d",
+        "weights_digest": "sha256:a9d0a3e1d8c91732a3812becd31f8d4a8ff57414903f226306069f0437e2ac50",
+        "total_bytes": 3324175492,
+        "license": "Apache-2.0",
+        "role": "لأجهزة 8GB",
+        "measured": {
+          "field_accuracy_pct": 79,
+          "silent_error_pct": 5,
+          "seconds_per_doc_cpu4": 27,
+          "ram_gb": 4.25
+        }
+      },
+      {
+        "model": "qwen3.5:9b",
+        "manifest_sha256": "85879493124988ce76ff36a6ac583504cc8d893727db6a0c4f9992a079e6ca49",
+        "weights_digest": "sha256:02d45dc1cf451ba2475ac33b301c2dd8f985abe4c182ce04a1f2f5bf0260278d",
+        "total_bytes": 6550827108,
+        "license": "Apache-2.0",
+        "role": "أعلى دقة/أبطأ",
+        "measured": {
+          "field_accuracy_pct": 85,
+          "silent_error_pct": 0.5,
+          "seconds_per_doc_cpu4": 53,
+          "ram_gb": 6.85
+        }
+      },
+      {
+        "model": "gemma4:e4b",
+        "manifest_sha256": "ccd2e5fbe4af129173bfdbabe85a93e195c01460860a8a2066efe4d9362dc6f2",
+        "weights_digest": "sha256:370c2879f17648d337b0ab4e208fdce348e24d1060064e93d7645daafd56d39c",
+        "total_bytes": 6583658527,
+        "license": "Apache-2.0",
+        "role": "الأسرع لكن أكثر ذاكرة",
+        "measured": {
+          "field_accuracy_pct": 83,
+          "silent_error_pct": 2,
+          "seconds_per_doc_cpu4": 26,
+          "ram_gb": 7.43
+        }
+      },
+      {
+        "model": "gemma3:4b",
+        "manifest_sha256": "01e634c54b8d2dbc02b3804fa6165aa4952e19a4b9558fd51a2a496e51a252c1",
+        "weights_digest": "sha256:f06e91e18fc74295d0c781bf91622508c75655e2c18ed869d52447ffe1e667e1",
+        "total_bytes": 3350273685,
+        "license": "Gemma Terms of Use",
+        "role": "غير موصى به",
+        "measured": {
+          "field_accuracy_pct": 77,
+          "silent_error_pct": 5,
+          "seconds_per_doc_cpu4": 39,
+          "ram_gb": 3.85
+        }
+      }
+    ]
+  }
+}
