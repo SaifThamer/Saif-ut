@@ -23,7 +23,7 @@ Column {
             Component.onCompleted: { opacity = 1; life.start() }
             Behavior on opacity { NumberAnimation { duration: 200 } }
             Rectangle { z: -1; anchors.fill: parent; anchors.topMargin: 4; anchors.bottomMargin: -8
-                        radius: 16; color: Theme.shadow; opacity: Theme.dark ? 0.5 : 0.10 }
+                        radius: 10; color: Theme.shadow; opacity: Theme.dark ? 0.5 : 0.10 }
 
             RowLayout {
                 anchors.fill: parent

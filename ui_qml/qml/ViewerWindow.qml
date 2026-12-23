@@ -45,18 +45,18 @@ Window {
                 Layout.fillWidth: true
                 implicitHeight: 76
                 color: Theme.surface
-                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.border }
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.goldBright }
             RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: 22
                 anchors.rightMargin: 22
                 spacing: 10
-                Rectangle { width: 40; height: 40; radius: 11; color: Theme.primarySoft
-                            Icon { anchors.centerIn: parent; name: "eye"; tint: Theme.primary; size: 19 } }
+                Rectangle { width: 40; height: 40; radius: 8; color: Theme.sidebar
+                            Icon { anchors.centerIn: parent; name: "eye"; tint: Theme.sidebarGold; size: 19 } }
                 ColumnLayout {
                     spacing: 4
                     Layout.fillWidth: true
-                    Txt { text: (v.row && v.row.subject) || "كتاب دون عنوان"; size: 16; strong: true; Layout.fillWidth: true }
+                    Txt { text: (v.row && v.row.subject) || "كتاب دون عنوان"; size: 20; strong: true; display: true; Layout.fillWidth: true }
                     Row {
                         spacing: 8
                         Pill { text: v.row ? v.row.directionText : ""; visible: !!(v.row && v.row.directionText)
@@ -84,8 +84,8 @@ Window {
                         x: shareBtn.width - width
                         width: 330
                         padding: 8
-                        background: Rectangle { radius: 14; color: Theme.surface; border.color: Theme.border
-                            Rectangle { z: -1; anchors.fill: parent; anchors.topMargin: 6; radius: 14; color: Theme.shadow; opacity: Theme.dark ? 0.5 : 0.08 } }
+                        background: Rectangle { radius: 10; color: Theme.surface; border.color: Theme.border
+                            Rectangle { z: -1; anchors.fill: parent; anchors.topMargin: 6; radius: 10; color: Theme.shadow; opacity: Theme.dark ? 0.5 : 0.08 } }
                         contentItem: ColumnLayout {
                             spacing: 4
                             LayoutMirroring.enabled: true
@@ -146,7 +146,7 @@ Window {
                     Layout.maximumWidth: 420
                     pad: 20
                     spacing: 12
-                    Txt { text: "بيانات الكتاب"; size: 15; strong: true }
+                    Txt { text: "بيانات الكتاب"; size: 20; strong: true; display: true }
                     ScrollView {
                         Layout.fillWidth: true
                         Layout.fillHeight: true

@@ -21,13 +21,13 @@ Button {
     Behavior on scale { NumberAnimation { duration: 80 } }
 
     readonly property color fg: kind === "primary" ? Theme.onPrimary
-                              : kind === "gold" ? "#FFFFFF"
+                              : kind === "gold" ? Theme.onGold
                               : kind === "light" ? "#FFFFFF"
                               : kind === "danger" ? Theme.bad
                               : kind === "ghost" ? Theme.primary
                               : kind === "subtle" ? Theme.primary : Theme.textSoft
     readonly property color bg: kind === "primary" ? (hovered ? Theme.primaryHover : Theme.primary)
-                              : kind === "gold" ? (hovered ? Theme.goldBright : Theme.gold)
+                              : kind === "gold" ? (hovered ? Qt.lighter(Theme.goldBright, 1.08) : Theme.goldBright)
                               : kind === "danger" ? (hovered ? Theme.badSoft : "transparent")
                               : kind === "ghost" ? (hovered ? Theme.primarySoft : "transparent")
                               : kind === "subtle" ? (hovered ? Qt.darker(Theme.primarySoft, Theme.dark ? 0.8 : 1.04) : Theme.primarySoft)
@@ -59,7 +59,7 @@ Button {
     }
     background: Rectangle {
         implicitHeight: b.compact ? 32 : 40
-        radius: b.compact ? 8 : 10
+        radius: b.compact ? 6 : 8
         color: b.bg
         border.width: (b.kind === "secondary" || b.kind === "danger" || b.kind === "light") ? 1 : 0
         border.color: b.kind === "danger" ? (b.hovered ? Theme.bad : Qt.lighter(Theme.bad, Theme.dark ? 0.7 : 1.6))

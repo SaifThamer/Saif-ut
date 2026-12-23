@@ -38,7 +38,7 @@ PageBase {
             Layout.bottomMargin: 4
             Rectangle { width: 32; height: 32; radius: 9; color: Theme.primarySoft
                         Icon { anchors.centerIn: parent; name: iconName; tint: Theme.primary; size: 16 } }
-            Txt { text: heading; size: 15.5; strong: true; Layout.fillWidth: true }
+            Txt { text: heading; size: 20; strong: true; display: true; Layout.fillWidth: true }
         }
     }
 
@@ -58,11 +58,11 @@ PageBase {
                 RowLayout {
                     spacing: 16
                     Repeater {
-                        model: [{"key": "light", "text": "فاتح", "bg": "#F5F7FA", "side": "#FFFFFF", "card": "#FFFFFF"},
-                                {"key": "dark", "text": "داكن", "bg": "#0E1319", "side": "#121920", "card": "#151C24"}]
+                        model: [{"key": "light", "text": "فاتح", "bg": "#F4F5F7", "side": "#0F2A4A", "card": "#FFFFFF"},
+                                {"key": "dark", "text": "داكن", "bg": "#0A1220", "side": "#07101D", "card": "#111C2D"}]
                         Rectangle {
                             readonly property bool on: App.theme === modelData.key
-                            width: 190; height: 120; radius: 14
+                            width: 190; height: 120; radius: 10
                             color: Theme.surface
                             border.width: on ? 2 : 1
                             border.color: on ? Theme.primary : Theme.border

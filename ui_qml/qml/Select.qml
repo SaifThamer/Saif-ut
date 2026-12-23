@@ -66,7 +66,7 @@ ComboBox {
             color: Theme.surface
             border.color: Theme.border
             Rectangle { z: -1; anchors.fill: parent; anchors.topMargin: 4; anchors.bottomMargin: -6
-                        radius: 14; color: Theme.shadow; opacity: Theme.dark ? 0.5 : 0.08 }
+                        radius: 10; color: Theme.shadow; opacity: Theme.dark ? 0.5 : 0.08 }
         }
     }
 }

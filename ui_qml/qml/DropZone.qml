@@ -10,7 +10,7 @@ Rectangle {
     signal dropped(var urls)
     signal clicked()
     readonly property bool active: da.containsDrag || ma.containsMouse
-    radius: 14
+    radius: 10
     color: da.containsDrag ? Theme.primarySoft : (ma.containsMouse ? Theme.surfaceAlt : Theme.surface)
     implicitHeight: compact ? 76 : 190
     Behavior on color { ColorAnimation { duration: 150 } }
@@ -62,7 +62,7 @@ Rectangle {
         width: parent.width - 40
         Rectangle {
             Layout.alignment: Qt.AlignHCenter
-            width: 56; height: 56; radius: 16
+            width: 56; height: 56; radius: 10
             color: Theme.primarySoft
             scale: z.active ? 1.08 : 1
             Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutBack } }

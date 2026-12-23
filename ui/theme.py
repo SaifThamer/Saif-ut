@@ -94,6 +94,25 @@ def load_fonts():
     return "Segoe UI" if sys.platform == "win32" else "Sans Serif"
 
 
+DISPLAY_FAMILY = "Amiri"
+DISPLAY_FILE = "Amiri-Bold.ttf"
+
+
+def load_display_font(fallback):
+    """خط العناوين الرسمي (Amiri — OFL، انظر ui/fonts/Amiri-OFL.txt)؛ يعيد fallback إن تعذر تحميله."""
+    for d in font_dirs():
+        p = os.path.join(d, DISPLAY_FILE)
+        if not os.path.exists(p):
+            continue
+        with open(p, "rb") as f:
+            fid = QFontDatabase.addApplicationFontFromData(QByteArray(f.read()))
+        fams = QFontDatabase.applicationFontFamilies(fid) if fid >= 0 else []
+        font_report[DISPLAY_FILE] = {"path": p, "id": fid, "families": list(fams)}
+        if fams:
+            return fams[0]
+    return fallback
+
+
 def build_qss(p):
     return f"""
 QWidget {{ background:{p['bg']}; color:{p['text']}; font-size:14px; }}

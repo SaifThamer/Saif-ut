@@ -61,20 +61,20 @@ Window {
             // ---- رأس النافذة
             Rectangle {
                 Layout.fillWidth: true
-                implicitHeight: 72
-                color: Theme.surface
-                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.border }
+                implicitHeight: 74
+                color: Theme.sidebar                     // رأس رسمي كحلي بخط ذهبي
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.sidebarGold }
             RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: 22
                 anchors.rightMargin: 22
                 spacing: 12
-                Rectangle { width: 40; height: 40; radius: 11; color: Theme.primarySoft
-                            Icon { anchors.centerIn: parent; name: "file"; tint: Theme.primary; size: 19 } }
+                Rectangle { width: 40; height: 40; radius: 8; color: Theme.sidebarGold
+                            Icon { anchors.centerIn: parent; name: "file"; tint: Theme.onGold; size: 19 } }
                 ColumnLayout {
                     spacing: 4
                     Layout.fillWidth: true
-                    Txt { text: Reader.summary.name || ""; size: 16; strong: true; Layout.fillWidth: true }
+                    Txt { text: Reader.summary.name || ""; size: 16; strong: true; color: "#FFFFFF"; Layout.fillWidth: true }
                     Row {
                         spacing: 8
                         Pill { text: (Reader.summary.pages || 0) + " صفحة"; iconName: "file" }
@@ -90,7 +90,7 @@ Window {
                 Row {                              // تقدّم القائمة
                     spacing: 8
                     visible: (Reader.counts.total || 0) > 1
-                    Txt { text: "المتبقي في القائمة"; soft: true; size: 12.5; anchors.verticalCenter: parent.verticalCenter }
+                    Txt { text: "المتبقي في القائمة"; color: Theme.sidebarText; size: 12.5; anchors.verticalCenter: parent.verticalCenter }
                     Pill { text: String(Reader.counts.pending || 0); tone: "primary"; anchors.verticalCenter: parent.verticalCenter }
                 }
             }

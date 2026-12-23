@@ -66,19 +66,19 @@ ApplicationWindow {
             // ---- الشريط العلوي: عنوان الصفحة + بحث سريع في الأرشيف
             Rectangle {
                 Layout.fillWidth: true
-                implicitHeight: 76
-                color: Theme.bg
+                implicitHeight: 78
+                color: Theme.surface
                 RowLayout {
                     anchors.fill: parent
                     anchors.leftMargin: 32
                     anchors.rightMargin: 32
                     spacing: 16
                     ColumnLayout {
-                        spacing: -6
+                        spacing: -4
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignVCenter
                         Layout.fillHeight: false
-                        Txt { objectName: "pageTitle"; size: 20; strong: true; Layout.fillWidth: true
+                        Txt { objectName: "pageTitle"; size: 27; strong: true; display: true; Layout.fillWidth: true
                               text: win.page === "home" ? (Dashboard.stats.greeting || "مرحباً") : win.titles[win.page][0] }
                         Txt { soft: true; size: 12.5; Layout.fillWidth: true
                               text: win.page === "home" ? ("اليوم " + (Dashboard.stats.today || "")) : win.titles[win.page][1] }
@@ -86,9 +86,9 @@ ApplicationWindow {
                     Rectangle {                    // بحث سريع ← الأرشيف
                         visible: win.page !== "archive"
                         Layout.preferredWidth: 300
-                        height: 38
-                        radius: 10
-                        color: Theme.surface
+                        height: 40
+                        radius: 8
+                        color: qs.activeFocus ? Theme.surface : Theme.sunken
                         border.color: qs.activeFocus ? Theme.focus : Theme.border
                         RowLayout {
                             anchors.fill: parent
@@ -123,6 +123,13 @@ ApplicationWindow {
                     }
                 }
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.border }
+                Rectangle {                        // لمسة ذهبية تحت العنوان
+                    anchors.bottom: parent.bottom
+                    anchors.right: parent.right
+                    anchors.rightMargin: 32
+                    LayoutMirroring.enabled: false
+                    width: 56; height: 2; color: Theme.goldBright
+                }
             }
 
             Item {

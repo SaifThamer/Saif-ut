@@ -35,7 +35,7 @@ Popup {
     }
     exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: 120 } }
     background: Rectangle {
-        radius: 16; color: Theme.surface; border.color: Theme.border
+        radius: 10; color: Theme.surface; border.color: Theme.border
         Rectangle { z: -1; anchors.fill: parent; anchors.topMargin: 8; anchors.bottomMargin: -14
                     radius: 20; color: Theme.shadow; opacity: Theme.dark ? 0.5 : 0.12 }
     }
@@ -53,7 +53,7 @@ Popup {
                        tint: m.tone === "bad" ? Theme.bad : m.tone === "warn" ? Theme.warn
                            : m.tone === "ok" ? Theme.ok : Theme.primary }
             }
-            Txt { text: m.title; size: 17; strong: true; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            Txt { text: m.title; size: 20; strong: true; display: true; Layout.fillWidth: true; wrapMode: Text.Wrap }
         }
         Txt { text: m.message; visible: m.message !== ""; wrapMode: Text.Wrap; elide: Text.ElideNone
               color: Theme.textSoft; Layout.fillWidth: true; lineHeight: 1.3 }

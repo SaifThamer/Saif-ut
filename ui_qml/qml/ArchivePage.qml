@@ -76,7 +76,7 @@ PageBase {
                 Layout.fillWidth: true
                 height: 42
                 color: Theme.surfaceAlt
-                radius: 14
+                radius: 10
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 14; color: Theme.surfaceAlt }
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.border }
                 Row {

@@ -120,7 +120,7 @@ GridLayout {
     Rectangle {
         Layout.fillWidth: true
         implicitHeight: lvCol.implicitHeight + 24
-        radius: 14
+        radius: 10
         color: Theme.surfaceAlt
         border.color: Theme.border
         ColumnLayout {

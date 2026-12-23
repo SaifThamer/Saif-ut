@@ -47,7 +47,7 @@ class QmlApp:
         self.qt_app = app
         self.db = db or Database()
         self.engine = QQmlApplicationEngine()
-        self.theme_map = backend.make_theme_map("light", family)
+        self.theme_map = backend.make_theme_map("light", family, widget_theme.load_display_font(family))
         self.app = backend.AppBridge(self.db, self.theme_map, APP_VERSION)
         self.page_provider = PageProvider()
         self.app.page_provider = self.page_provider

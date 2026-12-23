@@ -8,7 +8,8 @@ Rectangle {
     property int pad: 20
     property alias spacing: body.spacing
     property bool elevated: true
-    radius: 14
+    property bool accent: false           // شريط ذهبي رفيع أعلى البطاقة
+    radius: 10
     color: Theme.surface
     border.color: Theme.border
     border.width: 1
@@ -23,7 +24,14 @@ Rectangle {
         anchors.bottomMargin: -2
         radius: card.radius
         color: Theme.shadow
-        opacity: Theme.dark ? 0.35 : 0.04
+        opacity: Theme.dark ? 0.35 : 0.05
+    }
+    Rectangle {
+        visible: card.accent
+        anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
+        anchors.margins: 1
+        height: 3; radius: 2
+        color: Theme.goldBright
     }
     ColumnLayout {
         id: body

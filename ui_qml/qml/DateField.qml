@@ -33,7 +33,7 @@ Field {
         width: 300
         padding: 12
         modal: false
-        background: Rectangle { radius: 14; color: Theme.surface; border.color: Theme.border }
+        background: Rectangle { radius: 10; color: Theme.surface; border.color: Theme.border }
         contentItem: ColumnLayout {
             LayoutMirroring.enabled: true
             LayoutMirroring.childrenInherit: true

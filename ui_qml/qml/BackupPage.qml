@@ -19,7 +19,7 @@ PageBase {
                 pad: 24
                 Rectangle { width: 44; height: 44; radius: 12; color: Theme.primarySoft
                             Icon { anchors.centerIn: parent; name: "download"; tint: Theme.primary; size: 21 } }
-                Txt { text: "إنشاء نسخة احتياطية"; size: 16; strong: true }
+                Txt { text: "إنشاء نسخة احتياطية"; size: 20; strong: true; display: true }
                 Txt { text: "تُنسخ قاعدة بيانات الأرشيف كاملةً إلى ملف تختار مكانه (يُفضّل قرص خارجي)."
                       soft: true; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true }
                 RowLayout {
@@ -36,7 +36,7 @@ PageBase {
                 pad: 24
                 Rectangle { width: 44; height: 44; radius: 12; color: Theme.badSoft
                             Icon { anchors.centerIn: parent; name: "restore"; tint: Theme.bad; size: 21 } }
-                Txt { text: "استعادة من نسخة احتياطية"; size: 16; strong: true }
+                Txt { text: "استعادة من نسخة احتياطية"; size: 20; strong: true; display: true }
                 Txt { text: "استبدل الأرشيف الحالي بنسخة محفوظة سابقاً."
                       soft: true; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true }
                 Rectangle {

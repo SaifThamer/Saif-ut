@@ -123,7 +123,7 @@ PageBase {
             spacing: 12
             RowLayout {
                 spacing: 8
-                Txt { text: "قائمة الكتب"; size: 15.5; strong: true; Layout.rightMargin: 4 }
+                Txt { text: "قائمة الكتب"; size: 20; strong: true; display: true; Layout.rightMargin: 4 }
                 Pill { text: rp.c.pending + " بانتظار الحفظ"; tone: "primary"; visible: rp.c.total > 0 }
                 Pill { text: rp.c.saved + " حُفظ"; tone: "ok"; visible: rp.c.saved > 0 }
                 Pill { text: rp.c.skipped + " تُخطّي"; tone: "neutral"; visible: rp.c.skipped > 0 }

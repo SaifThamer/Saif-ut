@@ -24,6 +24,7 @@ PageBase {
                 Layout.leftMargin: 32
                 Layout.rightMargin: 32
                 pad: 0
+                accent: true
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 0
@@ -57,7 +58,7 @@ PageBase {
                     spacing: 6
                     RowLayout {
                         Layout.bottomMargin: 6
-                        Txt { text: "آخر الكتب المؤرشفة"; size: 15.5; strong: true; Layout.fillWidth: true }
+                        Txt { text: "آخر الكتب المؤرشفة"; size: 20; strong: true; display: true; Layout.fillWidth: true }
                         Btn { kind: "ghost"; compact: true; text: "عرض الكل"; iconName: "chevron_left"
                               onClicked: home.navigate("archive") }
                     }
@@ -104,7 +105,7 @@ PageBase {
                         Layout.fillWidth: true
                         Layout.topMargin: 30
                         spacing: 8
-                        Rectangle { Layout.alignment: Qt.AlignHCenter; width: 52; height: 52; radius: 14; color: Theme.sunken
+                        Rectangle { Layout.alignment: Qt.AlignHCenter; width: 52; height: 52; radius: 10; color: Theme.sunken
                                     Icon { anchors.centerIn: parent; name: "inbox"; tint: Theme.muted; size: 24 } }
                         Txt { Layout.alignment: Qt.AlignHCenter; strong: true; text: "لا توجد كتب بعد" }
                         Txt { Layout.alignment: Qt.AlignHCenter; soft: true; size: 12.5; text: "ابدأ بقراءة أول كتاب." }
@@ -122,7 +123,7 @@ PageBase {
                     Card {
                         Layout.fillWidth: true
                         spacing: 12
-                        Txt { text: "قراءة سريعة"; size: 15.5; strong: true }
+                        Txt { text: "قراءة سريعة"; size: 20; strong: true; display: true }
                         DropZone {
                             Layout.fillWidth: true
                             implicitHeight: 170
@@ -145,7 +146,7 @@ PageBase {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         spacing: 12
-                        Txt { text: "حسب نوع الجهة"; size: 15.5; strong: true }
+                        Txt { text: "حسب نوع الجهة"; size: 20; strong: true; display: true }
                         Repeater {
                             model: home.s.distribution || []
                             ColumnLayout {

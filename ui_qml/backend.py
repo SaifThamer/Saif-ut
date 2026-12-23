@@ -25,40 +25,45 @@ from ui_qml import logic
 FILE_FILTER = "مستندات (*.pdf *.jpg *.jpeg *.png *.tif *.tiff)"
 
 # ---------------------------------------------------------------------------- الألوان
-# هوية «نهر»: أزرق مائي هادئ على خلفية محايدة، حدود رفيعة وظلال خفيفة جداً
+# هوية «رسمية»: شريط جانبي كحلي داكن، لمسات ذهبية، بطاقات بيضاء حادّة الحواف على خلفية ورقية هادئة
 LIGHT = {
-    "bg": "#F5F7FA", "surface": "#FFFFFF", "surfaceAlt": "#FAFBFC", "sunken": "#F0F3F7",
-    "border": "#E4E8EE", "borderStrong": "#CED5DF", "text": "#101828", "textSoft": "#344054",
-    "muted": "#667085", "primary": "#0B6E99", "primaryHover": "#095B80", "primarySoft": "#E8F3F8",
-    "onPrimary": "#FFFFFF", "gold": "#B7791F", "goldBright": "#D69E2E", "goldSoft": "#FDF5E6",
-    "sidebar": "#FFFFFF", "sidebar2": "#FFFFFF", "sidebarText": "#475467", "sidebarHover": "#F2F5F8",
-    "sidebarActive": "#0B6E99", "sidebarActiveText": "#FFFFFF",
-    "ok": "#087443", "okSoft": "#E6F6EE", "warn": "#B54708", "warnSoft": "#FEF4E6",
-    "bad": "#C0362C", "badSoft": "#FDECEA", "info": "#1D63B8", "infoSoft": "#EAF2FC",
-    "empty": "#98A2B3", "shadow": "#101828", "input": "#FFFFFF", "inputBorder": "#D7DDE5",
-    "focus": "#0B6E99", "selection": "#D5EAF3", "rowAlt": "#FBFCFD", "rowHover": "#F3F7FA",
-    "scrim": "#101828",
+    "bg": "#F4F5F7", "surface": "#FFFFFF", "surfaceAlt": "#FAFAFB", "sunken": "#EEF0F3",
+    "border": "#E1E4E9", "borderStrong": "#C9CED6", "text": "#0F1B2D", "textSoft": "#2E3A4D",
+    "muted": "#5F6B7C", "primary": "#173A63", "primaryHover": "#0F2A4A", "primarySoft": "#E9EEF5",
+    "onPrimary": "#FFFFFF", "gold": "#A67C1F", "goldBright": "#C9A227", "goldSoft": "#FBF4E2",
+    "onGold": "#0F2A4A",
+    "sidebar": "#0F2A4A", "sidebar2": "#0B2240", "sidebarText": "#C3CEDC", "sidebarMuted": "#8496AD",
+    "sidebarHover": "#173658", "sidebarActive": "#1C3F66", "sidebarActiveText": "#FFFFFF",
+    "sidebarBorder": "#1E3B5E", "sidebarGold": "#D4AF37",
+    "ok": "#0A7A47", "okSoft": "#E7F5EE", "warn": "#A8550A", "warnSoft": "#FDF3E4",
+    "bad": "#B42318", "badSoft": "#FDECEA", "info": "#1D5FA8", "infoSoft": "#EAF1FA",
+    "empty": "#98A2B3", "shadow": "#0F1B2D", "input": "#FFFFFF", "inputBorder": "#D3D8DF",
+    "focus": "#1D5FA8", "selection": "#D9E4F2", "rowAlt": "#FAFBFC", "rowHover": "#F2F5F9",
+    "scrim": "#0F1B2D",
 }
 DARK = {
-    "bg": "#0E1319", "surface": "#151C24", "surfaceAlt": "#19212B", "sunken": "#10161D",
-    "border": "#25303C", "borderStrong": "#344252", "text": "#E7EDF3", "textSoft": "#C3CDD8",
-    "muted": "#8C99A8", "primary": "#3FA7D6", "primaryHover": "#5DB8E0", "primarySoft": "#13303F",
-    "onPrimary": "#06121A", "gold": "#E3A63F", "goldBright": "#F0BA5A", "goldSoft": "#2E2412",
-    "sidebar": "#121920", "sidebar2": "#121920", "sidebarText": "#A7B3C1", "sidebarHover": "#1A232D",
-    "sidebarActive": "#3FA7D6", "sidebarActiveText": "#06121A",
-    "ok": "#3DBE7F", "okSoft": "#10301F", "warn": "#F0A24A", "warnSoft": "#33240F",
+    "bg": "#0A1220", "surface": "#111C2D", "surfaceAlt": "#152235", "sunken": "#0D1726",
+    "border": "#22314A", "borderStrong": "#31445F", "text": "#E8EDF4", "textSoft": "#C4CEDB",
+    "muted": "#8D9AAD", "primary": "#6FA3E0", "primaryHover": "#8AB6EA", "primarySoft": "#16294A",
+    "onPrimary": "#07111F", "gold": "#D4AF37", "goldBright": "#E3C25A", "goldSoft": "#2B2412",
+    "onGold": "#0A1220",
+    "sidebar": "#07101D", "sidebar2": "#060E1A", "sidebarText": "#B3C0D1", "sidebarMuted": "#7486A0",
+    "sidebarHover": "#111E31", "sidebarActive": "#16273F", "sidebarActiveText": "#FFFFFF",
+    "sidebarBorder": "#16243A", "sidebarGold": "#D4AF37",
+    "ok": "#3DBE7F", "okSoft": "#0F2E1F", "warn": "#F0A24A", "warnSoft": "#33240F",
     "bad": "#F07167", "badSoft": "#3A1715", "info": "#6AA9F2", "infoSoft": "#13263F",
-    "empty": "#6E7B8B", "shadow": "#000000", "input": "#10161D", "inputBorder": "#2C3846",
-    "focus": "#5DB8E0", "selection": "#1E4357", "rowAlt": "#161D26", "rowHover": "#1B2530",
+    "empty": "#6E7B8B", "shadow": "#000000", "input": "#0D1726", "inputBorder": "#2A3A52",
+    "focus": "#8AB6EA", "selection": "#1E3A5C", "rowAlt": "#122035", "rowHover": "#17263C",
     "scrim": "#000000",
 }
 PALETTES = {"light": LIGHT, "dark": DARK}
 
 
-def make_theme_map(name, font_family):
+def make_theme_map(name, font_family, display_family=None):
     m = QQmlPropertyMap()
     apply_palette(m, name)
     m.insert("font", font_family)
+    m.insert("display", display_family or font_family)      # خط العناوين (نسخ)
     return m
 
 
